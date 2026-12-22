@@ -1,0 +1,10 @@
+---
+alwaysApply: true
+---
+
+Whenever we make new architecture decisions, add a new file to the docs/adr folder of the format ##_{decision_summary}.md and include a summary of the context for the decision to be made so that future developers can reference our decision-making process and contribute new code. Also, add a line to the 00_adr_library.md with the new filename and brief description for improved indexing of context.
+
+Do not add new documents when:
+- fixing bugs
+- adding new features within the stated architecture
+- updating other docs

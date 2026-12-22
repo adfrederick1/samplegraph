@@ -1,0 +1,14 @@
+---
+description: Use exc_info=True when logging caught exceptions
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+When logging caught exceptions, always pass `exc_info=True` so the full stack trace is included:
+
+```python
+except Exception as e:
+    logger.error("Operation failed", error=str(e), exc_info=True)
+```
+
+See ADR 43 (logging_and_pipeline_events) for the full logging and pipeline event improvements.

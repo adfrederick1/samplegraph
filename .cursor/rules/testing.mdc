@@ -1,0 +1,5 @@
+---
+alwaysApply: true
+---
+
+Whenever making a development, attempt to write a test for it (Pytest or Swift Test). When complete with the development run some kind of test to ensure that the development was successful. To do this, run the make test command.
