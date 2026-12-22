@@ -1,0 +1,25 @@
+{
+  "mcpServers": {
+    "splice-db": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@anthropic-ai/mcp-server-sqlite",
+        "/Users/aaronfrederick/Library/Application Support/com.splice.Splice/users/default/afrederick/sounds.db"
+      ]
+    },
+    "audio": {
+      "command": "npx",
+      "args": ["-y", "audio", "--mcp"]
+    },
+    "qdrant": {
+      "command": "uvx",
+      "args": ["mcp-server-qdrant"],
+      "env": {
+        "QDRANT_LOCAL_PATH": "/Users/aaronfrederick/Coding/samplegraph/data/qdrant",
+        "COLLECTION_NAME": "samples",
+        "QDRANT_READ_ONLY": "false"
+      }
+    }
+  }
+}

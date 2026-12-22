@@ -1,0 +1,10 @@
+# Architecture Decision Records
+
+| ADR | File | Summary |
+|-----|------|---------|
+| 01 | [01_electron_over_tauri.md](01_electron_over_tauri.md) | Chose Electron over Tauri for the prototyping phase |
+| 02 | [02_python_sidecar_architecture.md](02_python_sidecar_architecture.md) | Python as a sidecar process rather than Node native modules |
+| 03 | [03_splice_db_direct_read.md](03_splice_db_direct_read.md) | Read Splice sounds.db directly rather than re-extracting metadata |
+| 04 | [04_pca_default_projection.md](04_pca_default_projection.md) | PCA as default dimensionality reduction, UMAP optional |
+| 05 | [05_tauri_rust_migration_path.md](05_tauri_rust_migration_path.md) | Planned migration from Electron/Python to Tauri/Rust/ONNX |
+| 06 | [06_3d_graph_visualization.md](06_3d_graph_visualization.md) | 3D graph as the primary visualization via react-force-graph-3d |

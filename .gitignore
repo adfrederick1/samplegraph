@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+*.egg
+
+# Node
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# Electron
+out/
+release/
+
+# Data (local to each developer)
+data/
+*.db
+!docs/**
+
+# ML model weights (downloaded at runtime)
+models/
+*.pt
+*.ckpt
+*.bin
+*.safetensors
+
+# IDE
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
