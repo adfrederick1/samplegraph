@@ -1,6 +1,15 @@
 # Development Roadmap
 
-## Phase 1: Core Infrastructure (Weeks 1-2)
+The MVP focuses on building a fully functional sample graph using Splice
+metadata as the primary data source. Splice's sounds.db already provides
+genre, key, BPM, tags, pack info, and sample type -- enough to populate a
+rich, interactive 3D graph without any ML inference. Machine learning
+(embeddings, semantic search, auto-tagging) is deferred to later phases
+where it enriches non-Splice samples and adds capabilities that metadata
+alone cannot provide.
+
+
+## Phase 1: Splice-First Infrastructure (Weeks 1-2)
 
 ### 1.1 Project Scaffolding
 - Electron app with React/TypeScript frontend (Vite bundler)
@@ -8,85 +17,78 @@
 - IPC bridge between Electron main process and Python sidecar
 - Makefile with `dev`, `build`, `test`, `lint` targets
 
-### 1.2 Sample Ingestion Pipeline
-- File drop handler in Electron (accept `.wav`, `.aif`, `.flac`, `.mp3`)
-- Folder scanning with recursive discovery
-- Splice `sounds.db` reader -- detect DB location automatically on macOS/Windows
-- Processing queue with progress reporting to the frontend
+### 1.2 Splice Metadata Ingestion
+- Auto-detect Splice `sounds.db` location on macOS and Windows
+- Read-only SQLite access to extract pack name, genre, tags, key, BPM,
+  sample_type, description, file paths
+- Incremental sync: detect newly downloaded samples on each launch
+- Merge Splice metadata into SampleGraph's own SQLite database
+- See ADR 03 for direct-read rationale
 
-### 1.3 Audio Feature Extraction
-- Essentia `MusicExtractor` integration: BPM, key, scale, loudness, duration
-- One-shot vs loop detection (Splice metadata first, Essentia fallback)
-- Beat position extraction for loops
-
-### 1.4 Metadata Database
+### 1.3 SampleGraph Database
 - SQLite schema: `samples`, `tags`, `collections`, `collection_samples`,
   `projects`, `analysis_results`, `user_edits`
-- Splice metadata merge logic (pack genre, tags, key, BPM, sample_type)
+- Splice metadata stored as ground truth (pack genre, tags, key, BPM, type)
 - Migration system (Alembic or manual versioned scripts)
+- Store derived data (embeddings, user edits) separately from Splice source
 
-### 1.5 Neural Embedding Pipeline
-- CLAP embedding generation (laion/clap-htsat-unfused, 512-dim)
-- PANNs embedding generation (CNN14, 2048-dim)
-- Qdrant local-mode storage with collection setup
-- Batch processing with resume capability
+### 1.4 Basic Audio Analysis (Splice Gaps Only)
+- Essentia `MusicExtractor` as a fallback for samples missing Splice metadata
+- BPM, key, scale, loudness, duration extraction
+- One-shot vs loop detection (Splice metadata first, Essentia fallback)
+- Only run analysis on samples where Splice metadata is incomplete
 
-### 1.6 Basic File Browser
-- Tree view of imported folders
-- Sample list with sortable columns (name, BPM, key, duration, tags)
+### 1.5 Basic File Browser
+- Tree view of imported Splice packs and folders
+- Sample list with sortable columns (name, BPM, key, duration, tags, pack)
 - Click-to-play with Web Audio API
 
-## Phase 2: The Graph (Weeks 3-4)
+
+## Phase 2: The 3D Graph (Weeks 3-4)
 
 ### 2.1 Graph Data Model
-- Node: one sample, carrying metadata (key, BPM, genre, tags, etc.)
-- Edge types: shared key, shared BPM range, shared genre, shared producer/pack,
-  shared project, tag overlap
-- Edge weights based on attribute similarity strength
+- Node: one sample, carrying Splice metadata (key, BPM, genre, tags, pack, type)
+- Edge types: shared key, shared BPM range (+/- 5), shared genre,
+  shared pack, tag overlap
+- Edge weights based on number of shared attributes
 - Graphology data structure for efficient traversal
 
 ### 2.2 3D Force-Directed Layout
 - react-force-graph-3d (Three.js + d3-force-3d) as the primary renderer
-- 3D graph is the default and primary view -- the spatial depth makes
+- 3D graph is the default and primary view -- spatial depth makes
   clusters, relationships, and outliers far more legible than 2D
 - Use instanced mesh rendering (nodePositionUpdate) for performance --
   confirmed 30 FPS at 170k nodes vs 4 FPS without instancing
 - Physics: nodes repel, shared-attribute edges attract
-- Warm-start: use PCA 3D coordinates as initial node positions
 - Fallback: Cosmograph for extreme scale (50k+ with live force simulation,
   GPU-accelerated, also supports 3D)
+- See ADR 06 for library comparison and performance strategy
 
 ### 2.3 Visual Encoding
-- Node color: configurable by genre, instrument, key, or sample type
-- Node size: configurable by duration, loudness, or popularity
+- OKLCH pastel palette (L=0.9, golden-angle hue spacing) for soft, luminous
+  nodes that are perceptually distinct on dark backgrounds
+- Node color: configurable by genre, instrument, key, pack, or sample type
+- Node size: configurable by duration, loudness, or pack membership count
 - Edge color: by relationship type (key=blue, BPM=green, genre=orange, pack=purple)
-- Edge thickness: by weight / number of shared attributes
+- Edge thickness: adaptive, inversely proportional to graph density
 
-### 2.4 Cluster Detection
+### 2.4 Dynamic Reconfiguration
+- Control panel to switch color mapping, edge criteria, and node sizing live
+- Smooth animated transitions between configurations
+- Preset system for saving/loading graph configurations
+- Edge type toggles (genre, key, BPM, pack) with live re-layout
+
+### 2.5 Zoom, Pan, and Filter
+- Semantic zoom: cluster labels at distance, individual sample names close up
+- Filter by any tag dimension (genre, key, BPM range, instrument, pack)
+- Filtered nodes fade out or hide; graph re-layouts
+
+### 2.6 Cluster Detection
 - Louvain community detection on the graph
 - Label propagation as alternative algorithm
 - Cluster labels derived from most common tags within each cluster
 - Visual cluster boundaries (convex hulls or background shading)
 
-### 2.5 Dynamic Reconfiguration
-- Control panel to switch color mapping, edge criteria, and node sizing live
-- Smooth animated transitions between configurations
-- Preset system for saving/loading graph configurations
-
-### 2.6 Zoom, Pan, and Filter
-- Semantic zoom: cluster labels at distance, individual sample names close up
-- Filter by any tag dimension (genre, key, BPM range, instrument)
-- Filtered nodes fade out or hide; graph re-layouts
-
-### 2.7 Embedding Projection Mode
-- Alternative layout: CLAP/PANNs embeddings projected to 3D via PCA or UMAP
-- PCA is the default projection (fast, deterministic, portable to Rust)
-- UMAP available as an optional higher-quality projection for exploring
-  non-linear structure (better local clustering at the cost of speed
-  and non-determinism)
-- Toggle between force-directed graph and projection scatter view
-- Shared color/size encoding between both views
-- See ADR 04 for the PCA-first rationale and UMAP/PCA tradeoffs
 
 ## Phase 3: Audition and Playback (Weeks 5-6)
 
@@ -111,113 +113,128 @@
 - Accept folder drops for bulk import
 - Splice folder auto-detection and guided import
 
-### 3.5 Synth Patch Auditioning (Future)
-- Parse `.fxp`/`.fxb` preset files (Serum, Sylenth1)
-- Metadata extraction from preset file headers
-- MIDI-triggered auditioning via hosted VST instance (JUCE bridge)
-- This is a stretch goal requiring significant R&D
 
-## Phase 4: Semantic Search and Smart Tagging (Weeks 7-8)
+## Phase 4: Organization and Workflow (Weeks 7-8)
 
-### 4.1 Semantic Text Search
-- Search bar in the UI accepting natural language queries
-- Backend: CLAP text encoder maps query to 512-dim vector
-- Qdrant nearest-neighbor search returns ranked results
-- Results highlighted on the graph with animated focus
-
-### 4.2 Search by Example
-- Select a sample, click "Find Similar"
-- Backend: cosine similarity on PANNs or CLAP embeddings
-- Results shown as highlighted neighbors on the graph
-
-### 4.3 Auto-Tag Suggestion
-- Lightweight classifier head (logistic regression) on PANNs/CLAP embeddings
-- Trained on user-confirmed Splice tags as ground truth
-- Predicts genre, instrument, mood for untagged samples
-- Suggestions shown in Tag Editor with accept/reject UI
-
-### 4.4 Genre/Mood/Instrument Inference
-- Essentia TensorFlow models for genre classification (400+ labels)
-- Mood detection (happy, sad, aggressive, relaxed)
-- Instrument detection (drums, bass, synth, vocals, guitar, etc.)
-- Results stored as provisional tags, confirmable by the user
-
-### 4.5 Tag Propagation
-- When user confirms a tag on one sample, suggest it for nearby samples
-  in embedding space
-- Configurable propagation radius and confidence threshold
-- Batch accept/reject UI for propagated suggestions
-
-### 4.6 Faceted Filter + Search
-- Combine semantic query with structured filters
-- Example: "dark pad" + key=Cm + BPM=70-90 + instrument=synth
-- Filter controls in sidebar, combinable with search bar
-
-## Phase 5: Organization and Workflow (Weeks 9-10)
-
-### 5.1 Collections / Crates
+### 4.1 Collections / Crates
 - Named groups of samples (like playlists)
 - Drag samples into collections from the graph
 - Collections visible as a sidebar list
 - Collection-scoped graph view
 
-### 5.2 Session Tracking
+### 4.2 Session Tracking
 - Samples dragged in during the same session auto-grouped
 - Session metadata: timestamp, source folder, sample count
 - Session visible as a "project" in the sidebar
 
-### 5.3 Bulk Import Wizard
+### 4.3 Bulk Import Wizard
 - Drop a folder, see progress bar
-- Review auto-detected tags in a table
+- Review auto-detected tags (from Splice or Essentia) in a table
 - Edit/confirm tags before committing to the graph
 - Resume interrupted imports
 
-### 5.4 Manual Tag Editing
+### 4.4 Manual Tag Editing
 - Click a node, open detail panel
 - Edit tags, notes, key, BPM corrections
-- User edits marked as ground truth for training
+- User edits marked as ground truth (prioritized over all other sources)
 - Undo/redo support
 
-### 5.5 Splice Metadata Parsing
-- Auto-detect Splice `sounds.db` location
-- Read pack name, genre, tags, key, BPM, sample_type, description
-- Merge with audio-derived features (Splice data takes priority where available)
-- Incremental sync when new samples are downloaded
-
-### 5.6 Audio Data Preservation
-- Store extracted features and embeddings in SampleGraph's own database
+### 4.5 Audio Data Preservation
+- Store all metadata and features in SampleGraph's own database
 - If a sample file is deleted or a subscription lapses, metadata persists
 - Export metadata as JSON for backup
 
-## Phase 6: Polish and Advanced (Ongoing)
-
-### 6.1 Graph Presets
+### 4.6 Graph Presets
 - Save/load named graph configurations
 - Built-in presets: "Genre Map", "Key Circle", "Producer Network", "BPM Spectrum"
 
-### 6.2 Minimap / Overview
+
+## Phase 5: ML Pipeline -- Embeddings and Semantic Search (Weeks 9-12)
+
+This phase adds capabilities that Splice metadata alone cannot provide:
+semantic search by natural language, similarity-based discovery, and
+auto-tagging for non-Splice samples. These features build on the metadata
+foundation from Phases 1-4.
+
+### 5.1 Neural Embedding Pipeline
+- CLAP embedding generation (laion/clap-htsat-unfused, 512-dim)
+- PANNs embedding generation (CNN14, 2048-dim)
+- Qdrant local-mode storage with collection setup
+- Batch processing with resume capability
+- Embeddings computed lazily or on user request (not blocking import)
+
+### 5.2 Semantic Text Search
+- Search bar in the UI accepting natural language queries
+- Backend: CLAP text encoder maps query to 512-dim vector
+- Qdrant nearest-neighbor search returns ranked results
+- Results highlighted on the graph with animated focus
+
+### 5.3 Search by Example
+- Select a sample, click "Find Similar"
+- Backend: cosine similarity on PANNs or CLAP embeddings
+- Results shown as highlighted neighbors on the graph
+
+### 5.4 Embedding Projection Mode
+- Alternative layout: CLAP/PANNs embeddings projected to 3D via PCA or UMAP
+- PCA is the default projection (fast, deterministic, portable to Rust)
+- UMAP available as an optional higher-quality projection for exploring
+  non-linear structure (better local clustering at the cost of speed
+  and non-determinism)
+- Toggle between force-directed graph and projection scatter view
+- Shared color/size encoding between both views
+- See ADR 04 for the PCA-first rationale and UMAP/PCA tradeoffs
+
+### 5.5 Auto-Tag Suggestion
+- Lightweight classifier head (logistic regression) on PANNs/CLAP embeddings
+- Trained on user-confirmed Splice tags as ground truth
+- Predicts genre, instrument, mood for untagged non-Splice samples
+- Suggestions shown in Tag Editor with accept/reject UI
+
+### 5.6 Genre/Mood/Instrument Inference
+- Essentia TensorFlow models for genre classification (400+ labels)
+- Mood detection (happy, sad, aggressive, relaxed)
+- Instrument detection (drums, bass, synth, vocals, guitar, etc.)
+- Results stored as provisional tags, confirmable by the user
+
+### 5.7 Tag Propagation
+- When user confirms a tag on one sample, suggest it for nearby samples
+  in embedding space
+- Configurable propagation radius and confidence threshold
+- Batch accept/reject UI for propagated suggestions
+
+### 5.8 Faceted Filter + Search
+- Combine semantic query with structured filters
+- Example: "dark pad" + key=Cm + BPM=70-90 + instrument=synth
+- Filter controls in sidebar, combinable with search bar
+
+
+## Phase 6: Polish and Advanced (Ongoing)
+
+### 6.1 Minimap / Overview
 - Small overview panel showing full graph with viewport indicator
 - Click minimap to jump to that region
 
-### 6.3 Keyboard Shortcuts
+### 6.2 Keyboard Shortcuts
 - Space: play/stop selected sample
 - Arrow keys: navigate between nodes
 - Cmd+F: focus search bar
 - Cmd+G: toggle graph/list view
 - 1-9: switch graph presets
 
-### 6.4 Export Graph as Image
+### 6.3 Export Graph as Image
 - Screenshot the current graph view as PNG/SVG
 - Useful for sharing or reference
 
-### 6.5 VST Hosting for Synth Patches (Future)
-- JUCE-based bridge to load Serum/Sylenth/Nexus as headless VST
-- MIDI trigger, capture audio output
-- Treat rendered audio as a regular sample in the graph
+### 6.4 Synth Patch Auditioning (Future)
+- Parse `.fxp`/`.fxb` preset files (Serum, Sylenth1)
+- Metadata extraction from preset file headers
+- MIDI-triggered auditioning via hosted VST instance (JUCE bridge)
+- This is a stretch goal requiring significant R&D
 
-### 6.6 Multi-User / Sync (Future)
+### 6.5 Multi-User / Sync (Future)
 - Share collections and graph configurations between collaborators
 - Conflict resolution for concurrent edits
+
 
 ## Phase 7: Compiled Binary Distribution (Future)
 
