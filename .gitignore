@@ -8,10 +8,16 @@ build/
 .venv/
 *.egg
 
+# Temporary
+tmp/
+
 # Node
 node_modules/
 frontend/dist/
+frontend/dist-electron/
 frontend/.vite/
+frontend/tmp-validate.png
+frontend/tmp-validate-state.json
 *.tsbuildinfo
 
 # Electron

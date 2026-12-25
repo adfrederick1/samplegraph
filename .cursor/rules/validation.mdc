@@ -1,0 +1,5 @@
+---
+alwaysApply: true
+---
+
+Whenever making a development, run the code to see if it does what is intended. If the text output does not match the expectations, try again until it does. If the development requires updating a UI, screenshot the interface to ensure that the correct changes have been made. If there is a tool that would help the validation, speak up in the planning stage so that the developer can set up the tooling before development starts. Be relentless in checking your work - if after 3 iterations failing to achieve the results you haven't seen measurably improved progress then it is okay to stop and tell the user what happened.

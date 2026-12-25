@@ -98,8 +98,12 @@ isolates heavy ML inference from the UI thread.
   queries.
 - **Qdrant (vectors)**: local-mode vector database storing CLAP and PANNs
   embeddings per sample. Powers semantic search and similarity queries.
-- **File System**: audio files remain in place (Splice folder, user folders).
-  SampleGraph never moves or copies audio -- it references by path.
+- **File System**: audio files remain in their original location (Splice folder,
+  user folders) and are referenced by path. An optional local audio cache
+  (`~/.samplegraph/audio/`) preserves copies of audio files so that playback
+  and drag-to-DAW continue working if the originals are removed (e.g., Splice
+  subscription lapses). Path resolution checks the original path first, then
+  falls back to the cache.
 
 ## Data Flow
 
@@ -161,8 +165,11 @@ OS native drag --> DAW receives audio file
 
 ## Key Design Decisions
 
-- **Files stay in place**: SampleGraph never moves, copies, or renames audio
-  files. This preserves Splice sync and existing folder structures.
+- **Files stay in place by default**: SampleGraph references audio files at their
+  original paths and never moves or renames them, preserving Splice sync and
+  existing folder structures. An optional audio cache copies files into
+  SampleGraph-managed storage so that playback and drag-to-DAW survive if
+  originals are deleted or a subscription lapses.
 - **Local-first**: all processing runs locally. No cloud uploads. Audio never
   leaves the machine.
 - **Sidecar over in-process**: Python ML libraries (Essentia, PyTorch, CLAP)

@@ -89,6 +89,20 @@ alone cannot provide.
 - Cluster labels derived from most common tags within each cluster
 - Visual cluster boundaries (convex hulls or background shading)
 
+### 2.7 Rendering Performance -- Batched Drawing
+The library (three-forcegraph) creates individual Three.js objects per node
+and per edge by default. At 1,108 nodes + 26,725 edges (all 4 edge types),
+this produces ~28k WebGL draw calls per frame -- well beyond the ~2-5k
+budget for 60fps.
+
+- Enable `optimizeLinkRendering={true}`: the library batches all links into
+  a single `LineSegments` (no width) or single `InstancedMesh` (with width).
+  Reduces 26k link draw calls to 1-2.
+- Enable `optimizeNodeRendering={true}`: batches nodes into a single
+  `InstancedMesh`. Reduces 1108 node draw calls to 1. Requires dropping
+  custom `nodeThreeObject` and using library-default `nodeColor`/`nodeVal`.
+- Trade-off: lose custom emissive material on nodes, gain 60fps at scale.
+
 
 ## Phase 3: Audition and Playback (Weeks 5-6)
 
@@ -143,6 +157,15 @@ alone cannot provide.
 - Store all metadata and features in SampleGraph's own database
 - If a sample file is deleted or a subscription lapses, metadata persists
 - Export metadata as JSON for backup
+- **Audio file preservation**: optional local cache that copies audio files
+  into a SampleGraph-managed directory (`~/.samplegraph/audio/`)
+- Preserves playback and drag-to-DAW functionality if Splice subscription
+  lapses or files are deleted from the original location
+- Opt-in per sample, per pack, or bulk (all imported samples)
+- Deduplication via content hash (reuse Splice's `file_hash` from sounds.db)
+- Settings UI: enable/disable, configure cache directory, view disk usage
+- Graceful path resolution: check original path first, fall back to cache
+- See ADR 07 for rationale
 
 ### 4.6 Graph Presets
 - Save/load named graph configurations
@@ -174,7 +197,18 @@ foundation from Phases 1-4.
 - Backend: cosine similarity on PANNs or CLAP embeddings
 - Results shown as highlighted neighbors on the graph
 
-### 5.4 Embedding Projection Mode
+### 5.4 Top N Similar Samples
+- When a sample is selected, compute its N most similar neighbors using
+  embedding cosine similarity (CLAP/PANNs) combined with metadata overlap
+  (genre, key, BPM proximity, tag overlap, pack)
+- Display as a dropdown/list in the top bar with play buttons for each result
+- Clicking a similar sample in the dropdown selects it in the graph,
+  centers the camera on it, and refreshes the Top N list for the new selection
+- Enables a spatial-then-auditory discovery workflow: find a sample visually
+  in the graph, listen to its neighbors, hop through the similarity chain
+- Ranking blends embedding distance with metadata similarity for best results
+
+### 5.5 Embedding Projection Mode
 - Alternative layout: CLAP/PANNs embeddings projected to 3D via PCA or UMAP
 - PCA is the default projection (fast, deterministic, portable to Rust)
 - UMAP available as an optional higher-quality projection for exploring
@@ -184,25 +218,25 @@ foundation from Phases 1-4.
 - Shared color/size encoding between both views
 - See ADR 04 for the PCA-first rationale and UMAP/PCA tradeoffs
 
-### 5.5 Auto-Tag Suggestion
+### 5.6 Auto-Tag Suggestion
 - Lightweight classifier head (logistic regression) on PANNs/CLAP embeddings
 - Trained on user-confirmed Splice tags as ground truth
 - Predicts genre, instrument, mood for untagged non-Splice samples
 - Suggestions shown in Tag Editor with accept/reject UI
 
-### 5.6 Genre/Mood/Instrument Inference
+### 5.7 Genre/Mood/Instrument Inference
 - Essentia TensorFlow models for genre classification (400+ labels)
 - Mood detection (happy, sad, aggressive, relaxed)
 - Instrument detection (drums, bass, synth, vocals, guitar, etc.)
 - Results stored as provisional tags, confirmable by the user
 
-### 5.7 Tag Propagation
+### 5.8 Tag Propagation
 - When user confirms a tag on one sample, suggest it for nearby samples
   in embedding space
 - Configurable propagation radius and confidence threshold
 - Batch accept/reject UI for propagated suggestions
 
-### 5.8 Faceted Filter + Search
+### 5.9 Faceted Filter + Search
 - Combine semantic query with structured filters
 - Example: "dark pad" + key=Cm + BPM=70-90 + instrument=synth
 - Filter controls in sidebar, combinable with search bar
@@ -231,7 +265,32 @@ foundation from Phases 1-4.
 - MIDI-triggered auditioning via hosted VST instance (JUCE bridge)
 - This is a stretch goal requiring significant R&D
 
-### 6.5 Multi-User / Sync (Future)
+### 6.5 Backend Precomputed Layout
+- Compute force-directed layout in Python (networkx `spring_layout(dim=3)`
+  or igraph) and cache positions to disk
+- Send precomputed (x, y, z) positions with the `/api/graph` response
+- Frontend sets `warmupTicks=0`, places nodes at given positions -- instant
+  render with no blank loading period
+- Layout cached across app launches; recompute only when graph data changes
+
+### 6.6 Orientation-Point Rendering
+- Maintain a focal node ("orientation point") around which the camera orbits
+- Default: graph centroid. On node click: selected node becomes the focus
+- Edge visibility: only render edges within N hops (BFS) of orientation
+  point -- keeps draw calls bounded regardless of total edge count
+- Node dimming: nodes outside the neighborhood fade to low opacity
+- Camera reorientation: smooth fly-to animation centers on the focal node
+
+### 6.7 Custom Three.js Scene (Matrix Architecture)
+- Bypass react-force-graph-3d entirely; use d3-force-3d for layout only
+- Build scene with `InstancedMesh` for nodes + `BufferGeometry LineSegments`
+  for edges; all positions in `Float32Array` for vectorized operations
+- Orientation transform as matrix math: distance from focal point computed
+  via vectorized subtraction + norm on the position array
+- WebGPU compute shaders for force layout + culling
+- Scales to 50k+ nodes at 60fps
+
+### 6.8 Multi-User / Sync (Future)
 - Share collections and graph configurations between collaborators
 - Conflict resolution for concurrent edits
 

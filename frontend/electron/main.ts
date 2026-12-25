@@ -1,0 +1,104 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import fs from "node:fs/promises";
+import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { app, BrowserWindow, ipcMain } from "electron";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const isDev = process.env.ELECTRON_DEV === "1";
+
+let sidecar: ChildProcess | null = null;
+
+function backendDir(): string {
+  return path.resolve(__dirname, "..", "..", "backend");
+}
+
+function startSidecar(): void {
+  const uvicornArgs = ["run", "uvicorn", "samplegraph.main:app", "--port", "8742"];
+  if (isDev) {
+    uvicornArgs.push("--reload");
+  }
+  sidecar = spawn("uv", uvicornArgs, {
+      cwd: backendDir(),
+      stdio: "inherit",
+      env: { ...process.env },
+    },
+  );
+  sidecar.on("error", (err) => {
+    console.error("Sidecar failed to start", err);
+  });
+}
+
+function waitForHealth(timeoutMs = 120_000): Promise<void> {
+  const start = Date.now();
+  return new Promise((resolve, reject) => {
+    const tick = () => {
+      const req = http.get("http://127.0.0.1:8742/api/health", (res) => {
+        res.resume();
+        if (res.statusCode === 200) {
+          resolve();
+          return;
+        }
+        retry();
+      });
+      req.on("error", retry);
+      req.end();
+    };
+    const retry = () => {
+      if (Date.now() - start > timeoutMs) {
+        reject(new Error("Backend health check timed out"));
+        return;
+      }
+      setTimeout(tick, 500);
+    };
+    tick();
+  });
+}
+
+async function createWindow(): Promise<void> {
+  const win = new BrowserWindow({
+    width: 1400,
+    height: 900,
+    backgroundColor: "#0a0a12",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  if (isDev) {
+    await win.loadURL("http://localhost:5173");
+  } else {
+    await win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
+  }
+}
+
+app.whenReady().then(async () => {
+  startSidecar();
+  try {
+    await waitForHealth();
+  } catch (err) {
+    console.error(err);
+  }
+  await createWindow();
+});
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") {
+    app.quit();
+  }
+});
+
+app.on("before-quit", () => {
+  if (sidecar && !sidecar.killed) {
+    sidecar.kill();
+  }
+});
+
+ipcMain.handle("read-audio-file", async (_event, filePath: string) => {
+  const data = await fs.readFile(filePath);
+  return data;
+});

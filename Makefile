@@ -1,23 +1,27 @@
 .PHONY: dev dev-backend dev-frontend build test test-backend test-frontend lint clean
 
-# Start both backend and frontend in development mode
-dev: dev-backend dev-frontend
+# Electron dev (spawns Python sidecar from main process)
+dev: dev-frontend
 
-# Start the Python sidecar in development mode
+# Start the Python sidecar only (API / tests)
 dev-backend:
 	cd backend && uv run uvicorn samplegraph.main:app --reload --port 8742
 
-# Start the Electron + React frontend in development mode
+# Electron + Vite renderer
 dev-frontend:
-	cd frontend && npm run dev
+	cd frontend && npm run electron:dev
 
 # Build the production application
 build:
-	cd backend && uv sync && uv run pip install -e .
-	cd frontend && npm run build
+	cd backend && uv sync
+	cd frontend && npm install && npm run build
 
 # Run all tests
 test: test-backend test-frontend
+
+# Headless UI check (requires dev stack: make dev-backend + cd frontend && npm run dev)
+validate-ui:
+	cd frontend && npm run validate-ui
 
 # Run Python tests
 test-backend:
@@ -34,6 +38,6 @@ lint:
 
 # Remove build artifacts
 clean:
-	rm -rf frontend/dist frontend/node_modules/.vite
+	rm -rf frontend/dist frontend/dist-electron frontend/node_modules/.vite
 	rm -rf backend/build backend/*.egg-info
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true

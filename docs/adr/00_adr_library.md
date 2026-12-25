@@ -8,3 +8,4 @@
 | 04 | [04_pca_default_projection.md](04_pca_default_projection.md) | PCA as default dimensionality reduction, UMAP optional |
 | 05 | [05_tauri_rust_migration_path.md](05_tauri_rust_migration_path.md) | Planned migration from Electron/Python to Tauri/Rust/ONNX |
 | 06 | [06_3d_graph_visualization.md](06_3d_graph_visualization.md) | 3D graph as the primary visualization via react-force-graph-3d |
+| 07 | [07_audio_file_preservation.md](07_audio_file_preservation.md) | Optional local audio cache to preserve files after subscription lapse |
