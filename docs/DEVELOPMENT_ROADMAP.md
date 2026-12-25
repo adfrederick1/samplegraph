@@ -112,17 +112,12 @@ budget for 60fps.
 - Waveform display for selected sample
 - Volume normalization for consistent preview levels
 
-### 3.2 BPM-Synced Preview
-- Master BPM control in the UI
-- Time-stretch loops to master BPM for fair comparison
-- Beat-grid overlay on waveform for loops
-
-### 3.3 Drag-to-DAW
+### 3.2 Drag-to-DAW
 - Electron `webContents.startDrag()` with file path and drag icon
 - Multi-select drag (shift-click nodes, then drag the group)
 - Visual feedback during drag operation
 
-### 3.4 Drag-in from External Sources
+### 3.3 Drag-in from External Sources
 - Accept file drops from Finder/Explorer onto the app window
 - Accept folder drops for bulk import
 - Splice folder auto-detection and guided import

@@ -4,7 +4,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, nativeImage } from "electron";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDev = process.env.ELECTRON_DEV === "1";
@@ -101,4 +101,39 @@ app.on("before-quit", () => {
 ipcMain.handle("read-audio-file", async (_event, filePath: string) => {
   const data = await fs.readFile(filePath);
   return data;
+});
+
+// Build a solid 32x32 drag icon (BGRA bitmap). macOS rejects empty/transparent icons.
+function buildDragIcon(): Electron.NativeImage {
+  const size = 32;
+  const buf = Buffer.alloc(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const offset = i * 4;
+    buf[offset] = 255;     // B
+    buf[offset + 1] = 170; // G
+    buf[offset + 2] = 100; // R
+    buf[offset + 3] = 200; // A
+  }
+  return nativeImage.createFromBitmap(buf, { width: size, height: size });
+}
+
+let dragIcon: Electron.NativeImage | null = null;
+
+ipcMain.on("start-native-drag", (event, filePaths: unknown) => {
+  if (!Array.isArray(filePaths) || filePaths.length === 0) {
+    return;
+  }
+  const paths = filePaths.filter((p): p is string => typeof p === "string" && p.length > 0);
+  if (paths.length === 0) {
+    return;
+  }
+  if (!dragIcon) {
+    dragIcon = buildDragIcon();
+  }
+  const sender = event.sender;
+  if (process.platform === "darwin" && paths.length > 1) {
+    sender.startDrag({ file: paths[0], files: paths, icon: dragIcon });
+  } else {
+    sender.startDrag({ file: paths[0], icon: dragIcon });
+  }
 });

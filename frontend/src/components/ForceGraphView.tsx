@@ -1,20 +1,36 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import ForceGraph3D, { type ForceGraphMethods } from "react-force-graph-3d";
 import * as THREE from "three";
 
+import { useDragToDAW } from "../hooks/useDragToDAW";
 import { computeEdgeRadius, nodeColor } from "../lib/palette";
 import type { ClusterLabel, ColorBy, GraphData, GraphNode } from "../types";
 
 const sphereGeoSmall = new THREE.SphereGeometry(2, 20, 14);
 const sphereGeoBig = new THREE.SphereGeometry(3.5, 20, 14);
 
+function applyNodeHighlight(mesh: THREE.Mesh, playing: boolean, selected: boolean): void {
+  if (playing) {
+    mesh.scale.setScalar(1.4);
+    (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.7;
+  } else if (selected) {
+    mesh.scale.setScalar(1.15);
+    (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.55;
+  } else {
+    mesh.scale.setScalar(1);
+    (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.35;
+  }
+}
+
 interface Props {
   graphData: GraphData;
   colorBy: ColorBy;
   onHover: (node: GraphNode | null) => void;
-  onNodeClick: (node: GraphNode) => void;
+  onNodeClick: (node: GraphNode, event: MouseEvent) => void;
   playingId: number | null;
   clusterLabels: ClusterLabel[];
+  selectedIds: Set<number>;
+  suppressClickRef: RefObject<boolean>;
 }
 
 export function ForceGraphView({
@@ -24,11 +40,23 @@ export function ForceGraphView({
   onNodeClick,
   playingId,
   clusterLabels,
+  selectedIds,
+  suppressClickRef,
 }: Props) {
   const ref = useRef<ForceGraphMethods<GraphNode, object> | undefined>(undefined);
   const labelsRef = useRef<THREE.Group | null>(null);
   const meshMap = useRef<Map<number, THREE.Mesh>>(new Map());
-  const prevPlayingRef = useRef<number | null>(null);
+
+  const selectedKey = useMemo(
+    () => [...selectedIds].sort((a, b) => a - b).join(","),
+    [selectedIds],
+  );
+
+  const { onNodeDrag, onNodeDragEnd } = useDragToDAW({
+    selectedIds,
+    nodes: graphData.nodes,
+    suppressClickRef,
+  });
 
   const edgeRadius = useMemo(
     () => computeEdgeRadius(graphData.links.length, graphData.nodes.length),
@@ -56,27 +84,11 @@ export function ForceGraphView({
     [colorBy],
   );
 
-  // Highlight/unhighlight playing node without rebuilding all meshes
   useEffect(() => {
-    const prev = prevPlayingRef.current;
-    if (prev !== null) {
-      const oldMesh = meshMap.current.get(prev);
-      if (oldMesh) {
-        oldMesh.scale.setScalar(1.0);
-        const mat = oldMesh.material as THREE.MeshStandardMaterial;
-        mat.emissiveIntensity = 0.35;
-      }
+    for (const [id, mesh] of meshMap.current) {
+      applyNodeHighlight(mesh, id === playingId, selectedIds.has(id));
     }
-    if (playingId !== null) {
-      const newMesh = meshMap.current.get(playingId);
-      if (newMesh) {
-        newMesh.scale.setScalar(1.4);
-        const mat = newMesh.material as THREE.MeshStandardMaterial;
-        mat.emissiveIntensity = 0.7;
-      }
-    }
-    prevPlayingRef.current = playingId;
-  }, [playingId]);
+  }, [playingId, selectedKey, selectedIds]);
 
   // Scene setup
   useEffect(() => {
@@ -184,9 +196,11 @@ export function ForceGraphView({
       warmupTicks={300}
       cooldownTicks={0}
       cooldownTime={0}
-      enableNodeDrag={false}
+      enableNodeDrag={true}
+      onNodeDrag={(node) => onNodeDrag(node)}
+      onNodeDragEnd={(node) => onNodeDragEnd(node)}
       onNodeHover={(node) => onHover((node as GraphNode | null) ?? null)}
-      onNodeClick={(node) => onNodeClick(node as GraphNode)}
+      onNodeClick={(node, event) => onNodeClick(node as GraphNode, event)}
       nodeThreeObject={makeNode}
     />
   );

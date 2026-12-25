@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { AudioPlayer } from "./components/AudioPlayer";
 import { ControlPanel } from "./components/ControlPanel";
@@ -12,6 +12,7 @@ import { useFilteredGraph } from "./hooks/useFilteredGraph";
 import { useGraphData } from "./hooks/useGraphData";
 import { computeEdgeRadius } from "./lib/palette";
 import { computeClusterLabels } from "./lib/clusters";
+import { toggleMultiSelect } from "./lib/dragToDAW";
 import type { ColorBy, EdgeType, GraphFilters, GraphNode } from "./types";
 
 const DEFAULT_EDGES: Record<EdgeType, boolean> = {
@@ -36,6 +37,8 @@ export default function App() {
   const [activeEdges, setActiveEdges] = useState(DEFAULT_EDGES);
   const [hovered, setHovered] = useState<GraphNode | null>(null);
   const [selected, setSelected] = useState<GraphNode | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
+  const suppressClickRef = useRef(false);
   const [filters, setFilters] = useState<GraphFilters>(DEFAULT_FILTERS);
 
   const { data, loading, error } = useGraphData(activeEdges);
@@ -55,7 +58,17 @@ export default function App() {
     return `Density: ${pct}% -- edge radius ${radius.toFixed(2)}`;
   }, [filtered]);
 
-  const handleNodeClick = (node: GraphNode) => {
+  const handleNodeClick = (node: GraphNode, event: MouseEvent) => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    if (event.shiftKey) {
+      setSelectedIds((ids) => toggleMultiSelect(ids, node.id));
+      setSelected(node);
+      return;
+    }
+    setSelectedIds(new Set([node.id]));
     setSelected(node);
     void togglePlay(node);
   };
@@ -78,6 +91,8 @@ export default function App() {
                 onNodeClick={handleNodeClick}
                 playingId={playingId}
                 clusterLabels={clusterLabels}
+                selectedIds={selectedIds}
+                suppressClickRef={suppressClickRef}
               />
             </GraphErrorBoundary>
           </div>
