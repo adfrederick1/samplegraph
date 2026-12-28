@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 
+import { expandHierarchySelection } from "../lib/hierarchy";
 import type { GraphData, GraphFilters, GraphLink, GraphNode, MetadataFilter } from "../types";
 
 function linkEndpoints(link: GraphLink): { source: number; target: number } {
@@ -36,6 +37,10 @@ function matchesCustomFilter(node: GraphNode, f: MetadataFilter): boolean {
 export function useFilteredGraph(
   data: GraphData | null,
   filters: GraphFilters,
+  options?: {
+    hierarchyChildrenMap?: Map<string, string[]>;
+    sessionSampleIds?: Set<number> | null;
+  },
 ): GraphData | null {
   return useMemo(() => {
     if (!data) {
@@ -44,10 +49,27 @@ export function useFilteredGraph(
     const search = filters.search.trim().toLowerCase();
     const visible = new Set<number>();
 
+    const hierarchyExpanded =
+      filters.hierarchyTagIds.length > 0 && options?.hierarchyChildrenMap
+        ? expandHierarchySelection(filters.hierarchyTagIds, options.hierarchyChildrenMap)
+        : null;
+
+    const keySet = filters.keys.length > 0 ? new Set(filters.keys) : null;
+    const typeSet = filters.types.length > 0 ? new Set(filters.types) : null;
+
     for (const node of data.nodes) {
-      if (filters.genre && node.genre !== filters.genre) continue;
-      if (filters.key && node.key !== filters.key) continue;
-      if (filters.type && node.type !== filters.type) continue;
+      if (filters.sessionId != null && options?.sessionSampleIds) {
+        if (!options.sessionSampleIds.has(node.id)) continue;
+      }
+
+      if (hierarchyExpanded && hierarchyExpanded.size > 0) {
+        const canon = node.canonicalTags ?? [];
+        const hit = canon.some((t) => hierarchyExpanded.has(t));
+        if (!hit) continue;
+      }
+
+      if (keySet && !keySet.has(node.key)) continue;
+      if (typeSet && !typeSet.has(node.type)) continue;
 
       const bpmFilterActive = filters.bpmMin > 0 || filters.bpmMax < 999;
       if (bpmFilterActive && node.bpm > 0) {
@@ -60,7 +82,6 @@ export function useFilteredGraph(
         if (!hay.includes(search)) continue;
       }
 
-      // Custom metadata filters (all must pass)
       let customPass = true;
       for (const f of filters.custom) {
         if (!matchesCustomFilter(node, f)) {
@@ -80,5 +101,5 @@ export function useFilteredGraph(
     });
 
     return { nodes, links };
-  }, [data, filters]);
+  }, [data, filters, options?.hierarchyChildrenMap, options?.sessionSampleIds]);
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { EdgeType, GraphData } from "../types";
 
-export function useGraphData(activeEdges: Record<EdgeType, boolean>) {
+export function useGraphData(activeEdges: Record<EdgeType, boolean>, refreshKey = 0) {
   const [data, setData] = useState<GraphData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +28,7 @@ export function useGraphData(activeEdges: Record<EdgeType, boolean>) {
     } finally {
       setLoading(false);
     }
-  }, [edgeQuery]);
+  }, [edgeQuery, refreshKey]);
 
   useEffect(() => {
     void reload();

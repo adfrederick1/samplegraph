@@ -25,3 +25,9 @@ def test_ingest_matches_splice_count(splice_db_path):
         result = IngestService(db, splice_db_path=splice_db_path).sync_from_splice()
         assert result.synced == expected
         assert db.count_samples() == expected
+        canonical = db.get_canonical_tags_by_sample()
+        assert len(canonical) > 0
+        sample = db.get_sample_by_id(1)
+        assert sample is not None
+        ids = canonical.get(sample.id, [])
+        assert any("genre" in t or "instrument" in t for t in ids)

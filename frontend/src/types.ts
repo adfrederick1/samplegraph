@@ -7,7 +7,44 @@ export interface GraphNode {
   genre: string;
   pack: string;
   tags: string[];
+  canonicalTags?: string[];
   path: string;
+}
+
+export interface HierarchyNodeRecord {
+  id: string;
+  label: string;
+  parent_id: string | null;
+  dimension: string;
+}
+
+export interface GraphPreset {
+  id: number;
+  name: string;
+  config: GraphPresetConfig;
+  is_default: boolean;
+}
+
+export interface GraphPresetConfig {
+  colorBy: ColorBy;
+  activeEdges: Record<EdgeType, boolean>;
+  filters: Partial<GraphFilters>;
+}
+
+export interface SessionRecord {
+  id: number;
+  name: string;
+  created_at: string;
+  sample_count: number;
+  sample_ids?: number[];
+}
+
+export interface UnmappedTagRecord {
+  tag: string;
+  sample_count: number;
+  suggested_parent: string | null;
+  suggested_dimension: string | null;
+  reviewed: number;
 }
 
 export interface GraphLink {
@@ -37,7 +74,7 @@ export interface SampleRecord {
 
 export type ColorBy = "genre" | "key" | "type" | "pack" | "instrument";
 
-export type EdgeType = "genre" | "key" | "bpm" | "pack";
+export type EdgeType = "genre" | "key" | "bpm" | "pack" | "tag";
 
 export interface MetadataFilter {
   field: "genre" | "key" | "type" | "pack" | "tag";
@@ -47,12 +84,18 @@ export interface MetadataFilter {
 
 export interface GraphFilters {
   search: string;
-  genre: string;
-  key: string;
-  type: string;
+  keys: string[];
+  types: string[];
   bpmMin: number;
   bpmMax: number;
   custom: MetadataFilter[];
+  hierarchyTagIds: string[];
+  sessionId: number | null;
+}
+
+export interface ColorContext {
+  hierarchyNodes?: HierarchyNodeRecord[];
+  selectedGenreIds?: string[];
 }
 
 export interface ClusterLabel {

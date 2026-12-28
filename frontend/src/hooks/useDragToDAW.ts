@@ -18,6 +18,7 @@ interface Options {
   selectedIds: Set<number>;
   nodes: GraphNode[];
   suppressClickRef: React.RefObject<boolean>;
+  onSamplesDragged?: (sampleIds: number[]) => void;
 }
 
 interface DragSession {
@@ -38,7 +39,7 @@ function pinNodeToOrigin(node: RuntimeNode, session: DragSession): void {
   }
 }
 
-export function useDragToDAW({ selectedIds, nodes, suppressClickRef }: Options) {
+export function useDragToDAW({ selectedIds, nodes, suppressClickRef, onSamplesDragged }: Options) {
   const selectedRef = useRef(selectedIds);
   const nodesByIdRef = useRef<Map<number, GraphNode>>(new Map());
   const sessionRef = useRef<DragSession | null>(null);
@@ -73,10 +74,17 @@ export function useDragToDAW({ selectedIds, nodes, suppressClickRef }: Options) 
         const paths = pathsForDrag(node, selectedRef.current, nodesByIdRef.current);
         if (paths.length > 0) {
           window.samplegraph.startDrag(paths);
+          if (onSamplesDragged) {
+            const ids =
+              selectedRef.current.size > 1 && selectedRef.current.has(node.id)
+                ? [...selectedRef.current]
+                : [node.id];
+            onSamplesDragged(ids);
+          }
         }
       }
     },
-    [suppressClickRef],
+    [suppressClickRef, onSamplesDragged],
   );
 
   const onNodeDragEnd = useCallback((nodeObj: object) => {

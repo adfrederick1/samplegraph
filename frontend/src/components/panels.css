@@ -148,43 +148,49 @@ button.active {
   left: 300px;
   right: 200px;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 0;
+  padding: 10px 12px;
+}
+
+.filter-top-row {
+  display: flex;
   gap: 8px;
-  padding: 12px;
   align-items: center;
 }
 
-.panel-filter input[type="search"] {
+.filter-top-row input[type="search"] {
   flex: 1;
-  min-width: 160px;
+  min-width: 140px;
 }
 
-.bpm-row {
+.filter-toggle-btn {
+  white-space: nowrap;
+}
+
+.filter-expanded {
+  margin-top: 10px;
   display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: #888;
+  flex-direction: column;
+  gap: 10px;
 }
 
-.custom-filter-row {
+.filter-actions-row {
   display: flex;
-  gap: 4px;
-  align-items: center;
-  flex-wrap: nowrap;
+  gap: 8px;
 }
 
-.custom-filter-row select {
-  width: auto;
-  min-width: 70px;
-  font-size: 11px;
-  padding: 3px 5px;
+.bpm-range-row {
+  display: flex;
+  gap: 12px;
+  padding: 6px 0 2px;
 }
 
-.custom-filter-row button {
-  padding: 3px 8px;
+.bpm-input {
+  width: 64px;
+  margin-left: 6px;
+  padding: 3px 6px;
   font-size: 12px;
-  font-weight: 700;
 }
 
 .filter-chip {
@@ -269,4 +275,182 @@ button.active {
 
 .graph-status.error {
   color: #f99;
+}
+
+.hierarchy-filter {
+  width: 100%;
+  max-height: 220px;
+  overflow-y: auto;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding-top: 8px;
+}
+
+.hierarchy-hint {
+  font-size: 10px;
+  color: #666;
+  margin-bottom: 6px;
+}
+
+.hierarchy-dim-toggle {
+  width: 100%;
+  text-align: left;
+  margin-bottom: 4px;
+}
+
+.hierarchy-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  margin: 2px 0;
+}
+
+.hierarchy-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.unmapped-wrap {
+  width: 100%;
+}
+
+.unmapped-badge {
+  background: rgba(255, 180, 80, 0.2);
+  border-color: rgba(255, 180, 80, 0.5);
+}
+
+.unmapped-panel {
+  margin-top: 8px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.unmapped-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+
+.unmapped-sug {
+  color: #aaa;
+}
+
+.panel-info-wide {
+  max-width: 420px;
+}
+
+.info-edit-btn {
+  margin-top: 8px;
+}
+
+.meta-edit-row {
+  display: flex;
+  gap: 12px;
+  margin: 8px 0;
+  font-size: 11px;
+}
+
+.meta-edit-row input {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #ddd;
+  border-radius: 6px;
+  padding: 4px 8px;
+  margin-left: 6px;
+}
+
+.tag-input-wrap {
+  position: relative;
+  margin: 8px 0;
+}
+
+.tag-input-ghost-field {
+  position: relative;
+  height: 28px;
+}
+
+.tag-input-mirror {
+  position: absolute;
+  left: 8px;
+  top: 4px;
+  pointer-events: none;
+  color: transparent;
+  font-size: 12px;
+  white-space: pre;
+}
+
+.tag-ghost {
+  color: #555;
+}
+
+.tag-input-real {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #ddd;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.tag-suggest-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  background: rgba(10, 10, 20, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+}
+
+.tag-suggest-list button {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+}
+
+/* session tracking is invisible; styles retained for potential debug UI */
+
+.preset-dropdown-wrap select {
+  width: 100%;
+}
+
+.preset-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  font-size: 11px;
+}
+
+.preset-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.preset-list-name {
+  flex: 1;
+}
+
+.preset-save-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+  align-items: center;
+}
+
+.preset-save-row input[type="text"] {
+  flex: 1;
+  font-size: 12px;
+  padding: 4px 6px;
+}
+
+.error-hint {
+  color: #f88;
 }

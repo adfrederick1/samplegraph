@@ -41,6 +41,7 @@ class IngestService:
                 provider_name=rec.provider_name,
                 tags=rec.tags,
             )
+        self._db.rebuild_unmapped_tags()
         return IngestResult(
             synced=len(records),
             splice_source=str(self._splice_db_path),

@@ -4,7 +4,7 @@ import * as THREE from "three";
 
 import { useDragToDAW } from "../hooks/useDragToDAW";
 import { computeEdgeRadius, nodeColor } from "../lib/palette";
-import type { ClusterLabel, ColorBy, GraphData, GraphNode } from "../types";
+import type { ClusterLabel, ColorBy, ColorContext, GraphData, GraphNode } from "../types";
 
 const sphereGeoSmall = new THREE.SphereGeometry(2, 20, 14);
 const sphereGeoBig = new THREE.SphereGeometry(3.5, 20, 14);
@@ -31,6 +31,8 @@ interface Props {
   clusterLabels: ClusterLabel[];
   selectedIds: Set<number>;
   suppressClickRef: RefObject<boolean>;
+  onSamplesDragged?: (sampleIds: number[]) => void;
+  colorContext?: ColorContext;
 }
 
 export function ForceGraphView({
@@ -42,6 +44,8 @@ export function ForceGraphView({
   clusterLabels,
   selectedIds,
   suppressClickRef,
+  onSamplesDragged,
+  colorContext,
 }: Props) {
   const ref = useRef<ForceGraphMethods<GraphNode, object> | undefined>(undefined);
   const labelsRef = useRef<THREE.Group | null>(null);
@@ -56,6 +60,7 @@ export function ForceGraphView({
     selectedIds,
     nodes: graphData.nodes,
     suppressClickRef,
+    onSamplesDragged,
   });
 
   const edgeRadius = useMemo(
@@ -66,7 +71,7 @@ export function ForceGraphView({
   const makeNode = useCallback(
     (node: object) => {
       const n = node as GraphNode;
-      const color = nodeColor(n, colorBy);
+      const color = nodeColor(n, colorBy, colorContext);
       const geo = n.type === "loop" ? sphereGeoBig : sphereGeoSmall;
       const mat = new THREE.MeshStandardMaterial({
         color,
@@ -81,7 +86,7 @@ export function ForceGraphView({
       meshMap.current.set(n.id, mesh);
       return mesh;
     },
-    [colorBy],
+    [colorBy, colorContext],
   );
 
   useEffect(() => {

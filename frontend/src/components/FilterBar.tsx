@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 
-import type { GraphData, GraphFilters, MetadataFilter } from "../types";
+import { HierarchicalFilter } from "./HierarchicalFilter";
+import { UnmappedTagReview } from "./UnmappedTagReview";
+import type { GraphData, GraphFilters, HierarchyNodeRecord } from "../types";
 
 import "./panels.css";
 
@@ -8,116 +10,213 @@ interface Props {
   data: GraphData;
   filters: GraphFilters;
   onChange: (patch: Partial<GraphFilters>) => void;
+  hierarchyNodes: HierarchyNodeRecord[];
+  hierarchyChildrenMap: Map<string, string[]>;
+  onHierarchyPlaced: () => void;
 }
 
-const FILTER_FIELDS = [
-  { value: "genre", label: "Genre" },
-  { value: "key", label: "Key" },
-  { value: "type", label: "Type" },
-  { value: "pack", label: "Pack" },
-  { value: "tag", label: "Tag" },
-] as const;
+export function FilterBar({
+  data,
+  filters,
+  onChange,
+  hierarchyNodes,
+  hierarchyChildrenMap,
+  onHierarchyPlaced,
+}: Props) {
+  const [expanded, setExpanded] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
+  const [typesOpen, setTypesOpen] = useState(false);
+  const [bpmOpen, setBpmOpen] = useState(false);
 
-export function FilterBar({ data, filters, onChange }: Props) {
-  const [pendingField, setPendingField] = useState<MetadataFilter["field"]>("tag");
-  const [pendingMode, setPendingMode] = useState<"is" | "is_not">("is");
-  const [pendingValue, setPendingValue] = useState("");
-
-  const genres = useMemo(() => {
-    const s = new Set(data.nodes.map((n) => n.genre));
-    return [...s].sort();
-  }, [data]);
-
-  const keys = useMemo(() => {
+  const allKeys = useMemo(() => {
     const s = new Set(data.nodes.map((n) => n.key).filter(Boolean));
     return [...s].sort();
   }, [data]);
 
-  const allTags = useMemo(() => {
-    const s = new Set<string>();
-    data.nodes.forEach((n) => n.tags.forEach((t) => s.add(t)));
+  const allTypes = useMemo(() => {
+    const s = new Set(data.nodes.map((n) => n.type).filter(Boolean));
     return [...s].sort();
   }, [data]);
 
-  const valuesForField = useMemo(() => {
-    switch (pendingField) {
-      case "genre":
-        return genres;
-      case "key":
-        return keys;
-      case "type":
-        return ["oneshot", "loop"];
-      case "pack":
-        return [...new Set(data.nodes.map((n) => n.pack))].sort();
-      case "tag":
-        return allTags;
-    }
-  }, [pendingField, genres, keys, allTags, data.nodes]);
+  const activeFilterCount = useMemo(() => {
+    let c = 0;
+    c += filters.keys.length;
+    c += filters.types.length;
+    if (filters.search) c++;
+    if (filters.bpmMin > 0 || filters.bpmMax < 999) c++;
+    c += filters.hierarchyTagIds.length;
+    return c;
+  }, [filters]);
 
-  const addFilter = () => {
-    if (!pendingValue) return;
-    const f: MetadataFilter = { field: pendingField, mode: pendingMode, value: pendingValue };
-    onChange({ custom: [...filters.custom, f] });
-    setPendingValue("");
+  const clearAll = () => {
+    onChange({
+      search: "",
+      keys: [],
+      types: [],
+      bpmMin: 0,
+      bpmMax: 999,
+      custom: [],
+      hierarchyTagIds: [],
+    });
   };
 
-  const removeFilter = (idx: number) => {
-    onChange({ custom: filters.custom.filter((_, i) => i !== idx) });
+  const toggleKey = (k: string) => {
+    const next = filters.keys.includes(k)
+      ? filters.keys.filter((v) => v !== k)
+      : [...filters.keys, k];
+    onChange({ keys: next });
+  };
+
+  const toggleType = (t: string) => {
+    const next = filters.types.includes(t)
+      ? filters.types.filter((v) => v !== t)
+      : [...filters.types, t];
+    onChange({ types: next });
   };
 
   return (
     <div className="panel panel-filter">
-      <input
-        type="search"
-        placeholder="Search name, tags, pack..."
-        value={filters.search}
-        onChange={(e) => onChange({ search: e.target.value })}
-      />
-      <select value={filters.genre} onChange={(e) => onChange({ genre: e.target.value })}>
-        <option value="">All genres</option>
-        {genres.map((g) => (
-          <option key={g} value={g}>{g}</option>
-        ))}
-      </select>
-      <select value={filters.key} onChange={(e) => onChange({ key: e.target.value })}>
-        <option value="">All keys</option>
-        {keys.map((k) => (
-          <option key={k} value={k}>{k}</option>
-        ))}
-      </select>
-      <select value={filters.type} onChange={(e) => onChange({ type: e.target.value })}>
-        <option value="">All types</option>
-        <option value="oneshot">One-shot</option>
-        <option value="loop">Loop</option>
-      </select>
-
-      {/* Custom metadata filter builder */}
-      <div className="custom-filter-row">
-        <select value={pendingField} onChange={(e) => { setPendingField(e.target.value as MetadataFilter["field"]); setPendingValue(""); }}>
-          {FILTER_FIELDS.map((f) => (
-            <option key={f.value} value={f.value}>{f.label}</option>
-          ))}
-        </select>
-        <select value={pendingMode} onChange={(e) => setPendingMode(e.target.value as "is" | "is_not")}>
-          <option value="is">is</option>
-          <option value="is_not">is not</option>
-        </select>
-        <select value={pendingValue} onChange={(e) => setPendingValue(e.target.value)}>
-          <option value="">--</option>
-          {valuesForField.map((v) => (
-            <option key={v} value={v}>{v}</option>
-          ))}
-        </select>
-        <button type="button" onClick={addFilter} disabled={!pendingValue}>+</button>
+      <div className="filter-top-row">
+        <input
+          type="search"
+          placeholder="Search name, tags, pack..."
+          value={filters.search}
+          onChange={(e) => onChange({ search: e.target.value })}
+        />
+        <button
+          type="button"
+          className="filter-toggle-btn"
+          onClick={() => setExpanded((v) => !v)}
+        >
+          Filters {activeFilterCount > 0 ? `(${activeFilterCount})` : ""}{" "}
+          {expanded ? "-" : "+"}
+        </button>
       </div>
 
-      {/* Active custom filters */}
-      {filters.custom.map((f, i) => (
-        <span key={i} className="filter-chip">
-          {f.field} {f.mode === "is" ? "=" : "!="} {f.value}
-          <button type="button" className="chip-remove" onClick={() => removeFilter(i)}>x</button>
-        </span>
-      ))}
+      {expanded && (
+        <div className="filter-expanded">
+          <div className="filter-actions-row">
+            <button type="button" onClick={clearAll}>
+              Clear All
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onChange({
+                  keys: [...allKeys],
+                  types: [...allTypes],
+                });
+              }}
+            >
+              Select All
+            </button>
+          </div>
+
+          <HierarchicalFilter
+            nodes={hierarchyNodes}
+            childrenMap={hierarchyChildrenMap}
+            selectedIds={filters.hierarchyTagIds}
+            onChange={(ids) => onChange({ hierarchyTagIds: ids })}
+          >
+            <div className="hierarchy-dim-block">
+              <button
+                type="button"
+                className="hierarchy-dim-toggle"
+                onClick={() => setKeysOpen((v) => !v)}
+              >
+                Key {keysOpen ? "-" : "+"}
+              </button>
+              {keysOpen && (
+                <ul className="hierarchy-tree">
+                  {allKeys.map((k) => (
+                    <li key={k}>
+                      <label className="hierarchy-row">
+                        <input
+                          type="checkbox"
+                          checked={filters.keys.includes(k)}
+                          onChange={() => toggleKey(k)}
+                        />
+                        {k.toUpperCase()}
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="hierarchy-dim-block">
+              <button
+                type="button"
+                className="hierarchy-dim-toggle"
+                onClick={() => setTypesOpen((v) => !v)}
+              >
+                Type {typesOpen ? "-" : "+"}
+              </button>
+              {typesOpen && (
+                <ul className="hierarchy-tree">
+                  {allTypes.map((t) => (
+                    <li key={t}>
+                      <label className="hierarchy-row">
+                        <input
+                          type="checkbox"
+                          checked={filters.types.includes(t)}
+                          onChange={() => toggleType(t)}
+                        />
+                        {t}
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="hierarchy-dim-block">
+              <button
+                type="button"
+                className="hierarchy-dim-toggle"
+                onClick={() => setBpmOpen((v) => !v)}
+              >
+                BPM {bpmOpen ? "-" : "+"}
+              </button>
+              {bpmOpen && (
+                <div className="bpm-range-row">
+                  <label className="hierarchy-row">
+                    Min
+                    <input
+                      type="number"
+                      min={0}
+                      max={999}
+                      value={filters.bpmMin}
+                      onChange={(e) =>
+                        onChange({ bpmMin: Math.max(0, Number(e.target.value) || 0) })
+                      }
+                      className="bpm-input"
+                    />
+                  </label>
+                  <label className="hierarchy-row">
+                    Max
+                    <input
+                      type="number"
+                      min={0}
+                      max={999}
+                      value={filters.bpmMax}
+                      onChange={(e) =>
+                        onChange({ bpmMax: Math.min(999, Number(e.target.value) || 999) })
+                      }
+                      className="bpm-input"
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+          </HierarchicalFilter>
+
+          <UnmappedTagReview
+            hierarchyNodes={hierarchyNodes}
+            onPlaced={onHierarchyPlaced}
+          />
+        </div>
+      )}
     </div>
   );
 }

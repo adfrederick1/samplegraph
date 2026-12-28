@@ -60,3 +60,41 @@ def test_api_audio_serves_file(client):
 def test_api_audio_missing_sample(client):
     resp = client.get("/api/audio/999999")
     assert resp.status_code == 404
+
+
+def test_api_tags_hierarchy(client):
+    resp = client.get("/api/tags/hierarchy")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert isinstance(data, list)
+    assert len(data) > 10
+
+
+def test_api_tags_autocomplete(client):
+    resp = client.get("/api/tags/autocomplete?q=hou")
+    assert resp.status_code == 200
+    tags = resp.json()
+    assert isinstance(tags, list)
+
+
+def test_api_presets_default(client):
+    # No seeded presets, so default returns 404 when empty
+    resp = client.get("/api/presets/default")
+    assert resp.status_code == 404
+
+    # Create one and mark default
+    resp = client.post(
+        "/api/presets",
+        json={"name": "My Default", "config": {"colorBy": "genre"}, "is_default": True},
+    )
+    assert resp.status_code == 200
+
+    resp = client.get("/api/presets/default")
+    assert resp.status_code == 200
+    assert resp.json()["name"] == "My Default"
+
+
+def test_api_sessions_create(client):
+    resp = client.post("/api/sessions", json={})
+    assert resp.status_code == 200
+    assert "id" in resp.json()

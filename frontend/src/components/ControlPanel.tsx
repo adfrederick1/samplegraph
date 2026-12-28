@@ -1,5 +1,7 @@
+import { PresetSelector } from "./PresetSelector";
 import { buildLegend } from "../lib/palette";
-import type { ColorBy, EdgeType, GraphNode } from "../types";
+import type { ColorBy, ColorContext, EdgeType, GraphNode, GraphPresetConfig } from "../types";
+
 
 import "./panels.css";
 
@@ -10,9 +12,12 @@ interface Props {
   onToggleEdge: (t: EdgeType) => void;
   nodes: GraphNode[];
   densityNote: string;
+  presetConfig: GraphPresetConfig;
+  onApplyPreset: (config: GraphPresetConfig) => void;
+  colorContext?: ColorContext;
 }
 
-const EDGE_TYPES: EdgeType[] = ["genre", "key", "bpm", "pack"];
+const EDGE_TYPES: EdgeType[] = ["genre", "key", "bpm", "pack", "tag"];
 
 export function ControlPanel({
   colorBy,
@@ -21,12 +26,16 @@ export function ControlPanel({
   onToggleEdge,
   nodes,
   densityNote,
+  presetConfig,
+  onApplyPreset,
+  colorContext,
 }: Props) {
-  const legend = buildLegend(nodes, colorBy);
+  const legend = buildLegend(nodes, colorBy, colorContext);
 
   return (
     <div className="panel panel-left">
       <h2>SampleGraph</h2>
+      <PresetSelector currentConfig={presetConfig} onApply={onApplyPreset} />
       <section>
         <h3>Color By</h3>
         <label className="row">
