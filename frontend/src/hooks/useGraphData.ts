@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { api } from "../lib/api";
 import type { EdgeType, GraphData } from "../types";
 
 export function useGraphData(activeEdges: Record<EdgeType, boolean>, refreshKey = 0) {
@@ -17,11 +18,7 @@ export function useGraphData(activeEdges: Record<EdgeType, boolean>, refreshKey 
     setError(null);
     try {
       const edges = edgeQuery || "genre,key";
-      const res = await fetch(`/api/graph?edges=${encodeURIComponent(edges)}`);
-      if (!res.ok) {
-        throw new Error(`Graph fetch failed: ${res.status}`);
-      }
-      const json = (await res.json()) as GraphData;
+      const json = await api.getGraph(edges);
       setData(json);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unknown error");

@@ -1,6 +1,5 @@
 import type { GraphNode } from "../types";
 
-import "./panels.css";
 
 interface Props {
   node: GraphNode | null;

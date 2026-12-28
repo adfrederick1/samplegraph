@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 
 import { TagInput } from "./TagInput";
+import { api } from "../lib/api";
 import type { GraphNode } from "../types";
 
-import "./panels.css";
 
 interface Props {
   node: GraphNode | null;
@@ -37,23 +37,13 @@ export function InfoPanel({ node, onTagsSaved }: Props) {
     setSaving(true);
     setError(null);
     try {
-      const tagRes = await fetch(`/api/samples/${node.id}/tags`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tags: draftTags }),
-      });
-      if (!tagRes.ok) throw new Error("Failed to save tags");
+      await api.updateSampleTags(node.id, draftTags);
       const bpmNum = draftBpm.trim() ? Number(draftBpm) : null;
       if (draftKey !== (node.key || "") || bpmNum !== (node.bpm || null)) {
-        const metaRes = await fetch(`/api/samples/${node.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            audio_key: draftKey || null,
-            bpm: bpmNum,
-          }),
+        await api.updateSampleFields(node.id, {
+          audio_key: draftKey || null,
+          bpm: bpmNum,
         });
-        if (!metaRes.ok) throw new Error("Failed to save metadata");
       }
       setEditing(false);
       onTagsSaved?.();
@@ -65,8 +55,12 @@ export function InfoPanel({ node, onTagsSaved }: Props) {
   };
 
   const undo = async () => {
-    const res = await fetch(`/api/samples/${node.id}/undo`, { method: "POST" });
-    if (res.ok) onTagsSaved?.();
+    try {
+      await api.undoSampleEdit(node.id);
+      onTagsSaved?.();
+    } catch {
+      /* ignore */
+    }
   };
 
   return (

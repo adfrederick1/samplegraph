@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { api } from "../lib/api";
 import type { HierarchyNodeRecord, UnmappedTagRecord } from "../types";
 
-import "./panels.css";
 
 interface Props {
   hierarchyNodes: HierarchyNodeRecord[];
@@ -14,9 +14,10 @@ export function UnmappedTagReview({ hierarchyNodes, onPlaced }: Props) {
   const [open, setOpen] = useState(false);
 
   const reload = useCallback(async () => {
-    const res = await fetch("/api/tags/unmapped");
-    if (res.ok) {
-      setItems((await res.json()) as UnmappedTagRecord[]);
+    try {
+      setItems(await api.getUnmappedTags());
+    } catch {
+      setItems([]);
     }
   }, []);
 
@@ -26,22 +27,18 @@ export function UnmappedTagReview({ hierarchyNodes, onPlaced }: Props) {
 
   const accept = async (item: UnmappedTagRecord) => {
     const label = item.tag.replace(/\b\w/g, (c) => c.toUpperCase());
-    await fetch("/api/tags/hierarchy", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        label,
-        parent_id: item.suggested_parent,
-        dimension: item.suggested_dimension || "genre",
-        raw_aliases: [item.tag],
-      }),
+    await api.addHierarchyNode({
+      label,
+      parent_id: item.suggested_parent,
+      dimension: item.suggested_dimension || "genre",
+      raw_aliases: [item.tag],
     });
     await reload();
     onPlaced();
   };
 
   const dismiss = async (tag: string) => {
-    await fetch(`/api/tags/unmapped/${encodeURIComponent(tag)}/dismiss`, { method: "POST" });
+    await api.dismissUnmappedTag(tag);
     await reload();
   };
 

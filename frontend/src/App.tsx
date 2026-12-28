@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { AudioPlayer } from "./components/AudioPlayer";
 import { ControlPanel } from "./components/ControlPanel";
@@ -6,13 +6,16 @@ import { FilterBar } from "./components/FilterBar";
 import { ForceGraphView } from "./components/ForceGraphView";
 import { GraphErrorBoundary } from "./components/GraphErrorBoundary";
 import { InfoPanel } from "./components/InfoPanel";
-import "./components/panels.css";
+import { StatsPanel } from "./components/StatsPanel";
 import { useAudioPlayer } from "./hooks/useAudioPlayer";
+import { useDefaultPreset } from "./hooks/useDefaultPreset";
 import { useFilteredGraph } from "./hooks/useFilteredGraph";
 import { useGraphData } from "./hooks/useGraphData";
+import { useSessionTracking } from "./hooks/useSessionTracking";
 import { useTagHierarchy } from "./hooks/useTagHierarchy";
 import { computeEdgeRadius } from "./lib/palette";
 import { computeClusterLabels } from "./lib/clusters";
+import { DEFAULT_EDGES, DEFAULT_FILTERS } from "./lib/constants";
 import { toggleMultiSelect } from "./lib/dragToDAW";
 import type {
   ColorBy,
@@ -23,25 +26,6 @@ import type {
   GraphPresetConfig,
 } from "./types";
 
-const DEFAULT_EDGES: Record<EdgeType, boolean> = {
-  genre: true,
-  key: true,
-  bpm: false,
-  pack: false,
-  tag: false,
-};
-
-const DEFAULT_FILTERS: GraphFilters = {
-  search: "",
-  keys: [],
-  types: [],
-  bpmMin: 0,
-  bpmMax: 999,
-  custom: [],
-  hierarchyTagIds: [],
-  sessionId: null,
-};
-
 export default function App() {
   const [colorBy, setColorBy] = useState<ColorBy>("genre");
   const [activeEdges, setActiveEdges] = useState(DEFAULT_EDGES);
@@ -51,54 +35,17 @@ export default function App() {
   const suppressClickRef = useRef(false);
   const [filters, setFilters] = useState<GraphFilters>(DEFAULT_FILTERS);
   const [graphRefresh, setGraphRefresh] = useState(0);
-  const activeSessionRef = useRef<number | null>(null);
 
-  const { nodes: hierarchyNodes, childrenMap, reload: reloadHierarchy } = useTagHierarchy();
+  const { nodes: hierarchyNodes, childrenMap, error: hierarchyError, reload: reloadHierarchy } =
+    useTagHierarchy();
+  const { recordDragToSession } = useSessionTracking();
   const { data, loading, error, reload } = useGraphData(activeEdges, graphRefresh);
   const filtered = useFilteredGraph(data, filters, {
     hierarchyChildrenMap: childrenMap,
   });
   const { playingId, error: playError, togglePlay } = useAudioPlayer();
 
-  // Auto-create a session on load (invisible to user)
-  useEffect(() => {
-    void (async () => {
-      try {
-        const res = await fetch("/api/sessions", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({}),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { id: number };
-          activeSessionRef.current = data.id;
-        }
-      } catch {
-        /* session creation is optional */
-      }
-    })();
-  }, []);
-
-  // Load default preset on mount
-  useEffect(() => {
-    void (async () => {
-      try {
-        const res = await fetch("/api/presets/default");
-        if (!res.ok) return;
-        const preset = (await res.json()) as { config: GraphPresetConfig };
-        applyPreset(preset.config);
-      } catch {
-        /* use built-in defaults */
-      }
-    })();
-  }, []);
-
-  const presetConfig: GraphPresetConfig = useMemo(
-    () => ({ colorBy, activeEdges, filters }),
-    [colorBy, activeEdges, filters],
-  );
-
-  const applyPreset = (config: GraphPresetConfig) => {
+  const applyPreset = useCallback((config: GraphPresetConfig) => {
     if (config.colorBy) setColorBy(config.colorBy);
     if (config.activeEdges) setActiveEdges(config.activeEdges);
     if (config.filters) {
@@ -108,7 +55,14 @@ export default function App() {
         hierarchyTagIds: config.filters.hierarchyTagIds ?? [],
       });
     }
-  };
+  }, []);
+
+  useDefaultPreset(applyPreset);
+
+  const presetConfig: GraphPresetConfig = useMemo(
+    () => ({ colorBy, activeEdges, filters }),
+    [colorBy, activeEdges, filters],
+  );
 
   const bumpGraph = useCallback(() => {
     setGraphRefresh((k) => k + 1);
@@ -116,20 +70,6 @@ export default function App() {
     void reloadHierarchy();
   }, [reload, reloadHierarchy]);
 
-  const recordDragToSession = useCallback(
-    async (sampleIds: number[]) => {
-      const sid = activeSessionRef.current;
-      if (sid == null) return;
-      await fetch(`/api/sessions/${sid}/samples`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sample_ids: sampleIds }),
-      });
-    },
-    [],
-  );
-
-  // Genre IDs selected in the hierarchy filter (genre dimension only)
   const selectedGenreIds = useMemo(() => {
     const genreSet = new Set(
       hierarchyNodes.filter((n) => n.dimension === "genre").map((n) => n.id),
@@ -199,7 +139,7 @@ export default function App() {
             colorBy={colorBy}
             onColorBy={setColorBy}
             activeEdges={activeEdges}
-            onToggleEdge={(t) => setActiveEdges((e) => ({ ...e, [t]: !e[t] }))}
+            onToggleEdge={(t: EdgeType) => setActiveEdges((e) => ({ ...e, [t]: !e[t] }))}
             nodes={filtered.nodes}
             densityNote={densityNote}
             presetConfig={presetConfig}
@@ -212,16 +152,10 @@ export default function App() {
             onChange={(patch) => setFilters((f) => ({ ...f, ...patch }))}
             hierarchyNodes={hierarchyNodes}
             hierarchyChildrenMap={childrenMap}
+            hierarchyError={hierarchyError}
             onHierarchyPlaced={bumpGraph}
           />
-          <div className="panel panel-stats">
-            <div className="stat-value">{filtered.nodes.length}</div>
-            <div className="stat-label">Samples</div>
-            <div className="stat-value" style={{ marginTop: 8 }}>
-              {filtered.links.length}
-            </div>
-            <div className="stat-label">Connections</div>
-          </div>
+          <StatsPanel nodeCount={filtered.nodes.length} linkCount={filtered.links.length} />
           <InfoPanel node={infoNode} onTagsSaved={bumpGraph} />
           <AudioPlayer node={selected} playingId={playingId} error={playError} />
         </>

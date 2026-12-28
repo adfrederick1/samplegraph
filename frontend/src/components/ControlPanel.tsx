@@ -1,9 +1,7 @@
 import { PresetSelector } from "./PresetSelector";
 import { buildLegend } from "../lib/palette";
+import { EDGE_TYPES } from "../lib/constants";
 import type { ColorBy, ColorContext, EdgeType, GraphNode, GraphPresetConfig } from "../types";
-
-
-import "./panels.css";
 
 interface Props {
   colorBy: ColorBy;
@@ -16,8 +14,6 @@ interface Props {
   onApplyPreset: (config: GraphPresetConfig) => void;
   colorContext?: ColorContext;
 }
-
-const EDGE_TYPES: EdgeType[] = ["genre", "key", "bpm", "pack", "tag"];
 
 export function ControlPanel({
   colorBy,

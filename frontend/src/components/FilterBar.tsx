@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 
+import { CollapsibleSection } from "./CollapsibleSection";
 import { HierarchicalFilter } from "./HierarchicalFilter";
 import { UnmappedTagReview } from "./UnmappedTagReview";
+import { toggleInArray } from "../lib/collections";
+import { BPM_MAX, BPM_MIN, DEFAULT_FILTERS } from "../lib/constants";
 import type { GraphData, GraphFilters, HierarchyNodeRecord } from "../types";
-
-import "./panels.css";
 
 interface Props {
   data: GraphData;
@@ -12,6 +13,7 @@ interface Props {
   onChange: (patch: Partial<GraphFilters>) => void;
   hierarchyNodes: HierarchyNodeRecord[];
   hierarchyChildrenMap: Map<string, string[]>;
+  hierarchyError?: string | null;
   onHierarchyPlaced: () => void;
 }
 
@@ -21,6 +23,7 @@ export function FilterBar({
   onChange,
   hierarchyNodes,
   hierarchyChildrenMap,
+  hierarchyError,
   onHierarchyPlaced,
 }: Props) {
   const [expanded, setExpanded] = useState(false);
@@ -43,35 +46,21 @@ export function FilterBar({
     c += filters.keys.length;
     c += filters.types.length;
     if (filters.search) c++;
-    if (filters.bpmMin > 0 || filters.bpmMax < 999) c++;
+    if (filters.bpmMin > BPM_MIN || filters.bpmMax < BPM_MAX) c++;
     c += filters.hierarchyTagIds.length;
     return c;
   }, [filters]);
 
   const clearAll = () => {
     onChange({
-      search: "",
-      keys: [],
-      types: [],
-      bpmMin: 0,
-      bpmMax: 999,
-      custom: [],
-      hierarchyTagIds: [],
+      search: DEFAULT_FILTERS.search,
+      keys: DEFAULT_FILTERS.keys,
+      types: DEFAULT_FILTERS.types,
+      bpmMin: DEFAULT_FILTERS.bpmMin,
+      bpmMax: DEFAULT_FILTERS.bpmMax,
+      custom: DEFAULT_FILTERS.custom,
+      hierarchyTagIds: DEFAULT_FILTERS.hierarchyTagIds,
     });
-  };
-
-  const toggleKey = (k: string) => {
-    const next = filters.keys.includes(k)
-      ? filters.keys.filter((v) => v !== k)
-      : [...filters.keys, k];
-    onChange({ keys: next });
-  };
-
-  const toggleType = (t: string) => {
-    const next = filters.types.includes(t)
-      ? filters.types.filter((v) => v !== t)
-      : [...filters.types, t];
-    onChange({ types: next });
   };
 
   return (
@@ -95,6 +84,7 @@ export function FilterBar({
 
       {expanded && (
         <div className="filter-expanded">
+          {hierarchyError ? <div className="error-hint">{hierarchyError}</div> : null}
           <div className="filter-actions-row">
             <button type="button" onClick={clearAll}>
               Clear All
@@ -118,103 +108,81 @@ export function FilterBar({
             selectedIds={filters.hierarchyTagIds}
             onChange={(ids) => onChange({ hierarchyTagIds: ids })}
           >
-            <div className="hierarchy-dim-block">
-              <button
-                type="button"
-                className="hierarchy-dim-toggle"
-                onClick={() => setKeysOpen((v) => !v)}
-              >
-                Key {keysOpen ? "-" : "+"}
-              </button>
-              {keysOpen && (
-                <ul className="hierarchy-tree">
-                  {allKeys.map((k) => (
-                    <li key={k}>
-                      <label className="hierarchy-row">
-                        <input
-                          type="checkbox"
-                          checked={filters.keys.includes(k)}
-                          onChange={() => toggleKey(k)}
-                        />
-                        {k.toUpperCase()}
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <CollapsibleSection
+              title="Key"
+              open={keysOpen}
+              onToggle={() => setKeysOpen((v) => !v)}
+            >
+              <ul className="hierarchy-tree">
+                {allKeys.map((k) => (
+                  <li key={k}>
+                    <label className="hierarchy-row">
+                      <input
+                        type="checkbox"
+                        checked={filters.keys.includes(k)}
+                        onChange={() => onChange({ keys: toggleInArray(filters.keys, k) })}
+                      />
+                      {k.toUpperCase()}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </CollapsibleSection>
 
-            <div className="hierarchy-dim-block">
-              <button
-                type="button"
-                className="hierarchy-dim-toggle"
-                onClick={() => setTypesOpen((v) => !v)}
-              >
-                Type {typesOpen ? "-" : "+"}
-              </button>
-              {typesOpen && (
-                <ul className="hierarchy-tree">
-                  {allTypes.map((t) => (
-                    <li key={t}>
-                      <label className="hierarchy-row">
-                        <input
-                          type="checkbox"
-                          checked={filters.types.includes(t)}
-                          onChange={() => toggleType(t)}
-                        />
-                        {t}
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            <CollapsibleSection
+              title="Type"
+              open={typesOpen}
+              onToggle={() => setTypesOpen((v) => !v)}
+            >
+              <ul className="hierarchy-tree">
+                {allTypes.map((t) => (
+                  <li key={t}>
+                    <label className="hierarchy-row">
+                      <input
+                        type="checkbox"
+                        checked={filters.types.includes(t)}
+                        onChange={() => onChange({ types: toggleInArray(filters.types, t) })}
+                      />
+                      {t}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </CollapsibleSection>
 
-            <div className="hierarchy-dim-block">
-              <button
-                type="button"
-                className="hierarchy-dim-toggle"
-                onClick={() => setBpmOpen((v) => !v)}
-              >
-                BPM {bpmOpen ? "-" : "+"}
-              </button>
-              {bpmOpen && (
-                <div className="bpm-range-row">
-                  <label className="hierarchy-row">
-                    Min
-                    <input
-                      type="number"
-                      min={0}
-                      max={999}
-                      value={filters.bpmMin}
-                      onChange={(e) =>
-                        onChange({ bpmMin: Math.max(0, Number(e.target.value) || 0) })
-                      }
-                      className="bpm-input"
-                    />
-                  </label>
-                  <label className="hierarchy-row">
-                    Max
-                    <input
-                      type="number"
-                      min={0}
-                      max={999}
-                      value={filters.bpmMax}
-                      onChange={(e) =>
-                        onChange({ bpmMax: Math.min(999, Number(e.target.value) || 999) })
-                      }
-                      className="bpm-input"
-                    />
-                  </label>
-                </div>
-              )}
-            </div>
+            <CollapsibleSection title="BPM" open={bpmOpen} onToggle={() => setBpmOpen((v) => !v)}>
+              <div className="bpm-range-row">
+                <label className="hierarchy-row">
+                  Min
+                  <input
+                    type="number"
+                    min={BPM_MIN}
+                    max={BPM_MAX}
+                    value={filters.bpmMin}
+                    onChange={(e) =>
+                      onChange({ bpmMin: Math.max(BPM_MIN, Number(e.target.value) || BPM_MIN) })
+                    }
+                    className="bpm-input"
+                  />
+                </label>
+                <label className="hierarchy-row">
+                  Max
+                  <input
+                    type="number"
+                    min={BPM_MIN}
+                    max={BPM_MAX}
+                    value={filters.bpmMax}
+                    onChange={(e) =>
+                      onChange({ bpmMax: Math.min(BPM_MAX, Number(e.target.value) || BPM_MAX) })
+                    }
+                    className="bpm-input"
+                  />
+                </label>
+              </div>
+            </CollapsibleSection>
           </HierarchicalFilter>
 
-          <UnmappedTagReview
-            hierarchyNodes={hierarchyNodes}
-            onPlaced={onHierarchyPlaced}
-          />
+          <UnmappedTagReview hierarchyNodes={hierarchyNodes} onPlaced={onHierarchyPlaced} />
         </div>
       )}
     </div>

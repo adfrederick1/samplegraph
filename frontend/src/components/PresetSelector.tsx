@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { api } from "../lib/api";
 import type { GraphPreset, GraphPresetConfig } from "../types";
 
-import "./panels.css";
 
 interface Props {
   currentConfig: GraphPresetConfig;
@@ -15,8 +15,11 @@ export function PresetSelector({ currentConfig, onApply }: Props) {
   const [presetName, setPresetName] = useState("");
 
   const reload = useCallback(async () => {
-    const res = await fetch("/api/presets");
-    if (res.ok) setPresets((await res.json()) as GraphPreset[]);
+    try {
+      setPresets(await api.listPresets());
+    } catch {
+      setPresets([]);
+    }
   }, []);
 
   useEffect(() => {
@@ -26,11 +29,7 @@ export function PresetSelector({ currentConfig, onApply }: Props) {
   const saveCurrent = async () => {
     const name = presetName.trim();
     if (!name) return;
-    await fetch("/api/presets", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, config: currentConfig, is_default: false }),
-    });
+    await api.savePreset(name, currentConfig, false);
     setPresetName("");
     setSaving(false);
     await reload();
@@ -38,7 +37,7 @@ export function PresetSelector({ currentConfig, onApply }: Props) {
 
   const deletePreset = async (id: number, e: React.MouseEvent) => {
     e.stopPropagation();
-    await fetch(`/api/presets/${id}`, { method: "DELETE" });
+    await api.deletePreset(id);
     await reload();
   };
 

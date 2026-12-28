@@ -1,0 +1,29 @@
+"""SampleGraph SQLite metadata store."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from samplegraph.db.connection import DbConnection
+from samplegraph.db.presets import PresetRepository
+from samplegraph.db.samples import SampleRepository, SampleRow
+from samplegraph.db.sessions import SessionRepository
+from samplegraph.db.tags import TagRepository
+
+_SCHEMA_PATH = Path(__file__).with_name("schema.sql")
+
+
+class Database(
+    DbConnection,
+    SampleRepository,
+    TagRepository,
+    SessionRepository,
+    PresetRepository,
+):
+    def create_tables(self) -> None:
+        with self._connect() as conn:
+            conn.executescript(_SCHEMA_PATH.read_text())
+            self._seed_tag_hierarchy(conn)
+
+
+__all__ = ["Database", "SampleRow"]

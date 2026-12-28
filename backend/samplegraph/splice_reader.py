@@ -7,11 +7,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from samplegraph.tag_normalize import normalize_raw_tag
+
 
 def _parse_tags(raw: str | None) -> list[str]:
     if not raw or not raw.strip():
         return []
-    return [t.strip().lower() for t in raw.split(",") if t.strip()]
+    return [normalize_raw_tag(t) for t in raw.split(",") if t.strip()]
 
 
 def _normalize_key(raw: str | None) -> str | None:

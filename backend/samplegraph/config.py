@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import glob
+import json
 import os
 from pathlib import Path
 
 # Default SampleGraph data directory (repo-local)
 REPO_ROOT = Path(__file__).resolve().parents[2]
+_DATA_DEFAULTS = json.loads((REPO_ROOT / "shared" / "defaults.json").read_text(encoding="utf-8"))
+
 DATA_DIR = Path(os.environ.get("SAMPLEGRAPH_DATA_DIR", REPO_ROOT / "data"))
 SAMPLEGRAPH_DB_PATH = DATA_DIR / "samplegraph.db"
 
-SIDECAR_PORT = int(os.environ.get("SAMPLEGRAPH_PORT", "8742"))
+_default_port = str(_DATA_DEFAULTS.get("sidecarPort", 8742))
+SIDECAR_PORT = int(os.environ.get("SAMPLEGRAPH_PORT", _default_port))
 
 
 def discover_splice_sounds_db() -> Path | None:
@@ -59,7 +63,7 @@ def discover_splice_sounds_db() -> Path | None:
 
 def get_splice_db_path() -> Path | None:
     """Resolved Splice DB path (env override or auto-detect)."""
-    override = os.environ.get("SPLICE_SOUNDS_DB")
+    override = os.environ.get("SPLICE_SOUNDS_DB") or os.environ.get("SAMPLEGRAPH_SPLICE_DB")
     if override:
         p = Path(override)
         return p if p.is_file() else None

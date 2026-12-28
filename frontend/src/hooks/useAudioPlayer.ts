@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { api } from "../lib/api";
 import type { GraphNode } from "../types";
 
 export function useAudioPlayer() {
@@ -36,7 +37,7 @@ export function useAudioPlayer() {
           }
         } else {
           // Browser path: stream through backend API
-          const res = await fetch(`/api/audio/${node.id}`);
+          const res = await fetch(api.streamAudioUrl(node.id));
           if (!res.ok) {
             throw new Error(`Audio not available (${res.status})`);
           }

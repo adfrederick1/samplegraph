@@ -1,10 +1,5 @@
-import type { ClusterLabel, GraphData, GraphLink } from "../types";
-
-function linkEndpoints(link: GraphLink): [number, number] {
-  const source = typeof link.source === "object" ? link.source.id : link.source;
-  const target = typeof link.target === "object" ? link.target.id : link.target;
-  return [source, target];
-}
+import { linkEndpointPair } from "./graphLinks";
+import type { ClusterLabel, GraphData } from "../types";
 
 /** Union-Find for connected component detection. */
 class UnionFind {
@@ -59,7 +54,7 @@ export function computeClusterLabels(data: GraphData, minSize = 8): ClusterLabel
 
   // Connect via links
   for (const link of data.links) {
-    const [s, t] = linkEndpoints(link);
+    const [s, t] = linkEndpointPair(link);
     uf.union(s, t);
   }
 

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { api } from "../lib/api";
 import { ghostSuffix, topPrefixMatch } from "../lib/tagAutocomplete";
 
-import "./panels.css";
 
 interface Props {
   onAdd: (tag: string) => void;
@@ -21,9 +21,9 @@ export function TagInput({ onAdd, existing }: Props) {
       return;
     }
     debounceRef.current = window.setTimeout(() => {
-      void fetch(`/api/tags/autocomplete?q=${encodeURIComponent(value)}&limit=8`)
-        .then((r) => r.json())
-        .then((list: string[]) => setSuggestions(list))
+      void api
+        .tagAutocomplete(value, 8)
+        .then((list) => setSuggestions(list))
         .catch(() => setSuggestions([]));
     }, 200);
     return () => {

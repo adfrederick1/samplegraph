@@ -55,11 +55,6 @@ export function getInstrument(node: GraphNode): string {
   return "other";
 }
 
-/**
- * Build a map from raw genre string (lowercase) -> display label at the
- * target hierarchy depth.  Depth 0 = top-level root, 1 = one level down.
- * When genre filters are active we show subgenre detail; otherwise top-level.
- */
 function buildGenreLevelMap(
   hierarchyNodes: HierarchyNodeRecord[],
   selectedGenreIds: string[],
@@ -75,7 +70,6 @@ function buildGenreLevelMap(
       if (!cur.parent_id) break;
       cur = byId.get(cur.parent_id);
     }
-    // chain: [leaf, ..., root].  stopDepth 0 = root, 1 = child of root, etc.
     const idx = Math.max(0, chain.length - 1 - stopDepth);
     return chain[idx].label;
   };
@@ -83,7 +77,6 @@ function buildGenreLevelMap(
   const hasGenreFilter = selectedGenreIds.some((id) => byId.has(id));
   const depth = hasGenreFilter ? 1 : 0;
 
-  // Key by lowercase label so it matches node.genre from the backend
   const result = new Map<string, string>();
   for (const gn of genreNodes) {
     result.set(gn.label.toLowerCase(), getAncestorLabel(gn.id, depth));
@@ -91,34 +84,37 @@ function buildGenreLevelMap(
   return result;
 }
 
-export function nodeColor(
-  node: GraphNode,
-  colorBy: ColorBy,
-  ctx?: ColorContext,
-): string {
+function labelForNode(node: GraphNode, colorBy: ColorBy, ctx?: ColorContext): string {
   if (colorBy === "genre" && ctx?.hierarchyNodes) {
     const levelMap = buildGenreLevelMap(
       ctx.hierarchyNodes,
       ctx.selectedGenreIds ?? [],
     );
     const raw = (node.genre || "unknown").toLowerCase();
-    const mapped = levelMap.get(raw) ?? raw;
-    return colorForKey(mapped);
+    return levelMap.get(raw) ?? raw;
   }
   switch (colorBy) {
     case "genre":
-      return colorForKey(node.genre || "unknown");
+      return node.genre || "unknown";
     case "key":
-      return colorForKey((node.key || "none").toUpperCase());
+      return (node.key || "none").toUpperCase();
     case "type":
-      return colorForKey(node.type || "unknown");
+      return node.type || "unknown";
     case "pack":
-      return colorForKey(node.pack || "unknown");
+      return node.pack || "unknown";
     case "instrument":
-      return colorForKey(getInstrument(node));
+      return getInstrument(node);
     default:
-      return PASTEL[0];
+      return "unknown";
   }
+}
+
+export function nodeColor(
+  node: GraphNode,
+  colorBy: ColorBy,
+  ctx?: ColorContext,
+): string {
+  return colorForKey(labelForNode(node, colorBy, ctx));
 }
 
 export function buildLegend(
@@ -128,32 +124,9 @@ export function buildLegend(
   limit = 14,
 ): Array<{ label: string; color: string }> {
   const counts = new Map<string, number>();
-  const levelMap =
-    colorBy === "genre" && ctx?.hierarchyNodes
-      ? buildGenreLevelMap(ctx.hierarchyNodes, ctx.selectedGenreIds ?? [])
-      : null;
 
   for (const n of nodes) {
-    let label = "";
-    switch (colorBy) {
-      case "genre":
-        label = levelMap
-          ? (levelMap.get(n.genre) ?? n.genre)
-          : n.genre;
-        break;
-      case "key":
-        label = (n.key || "none").toUpperCase();
-        break;
-      case "type":
-        label = n.type;
-        break;
-      case "pack":
-        label = n.pack;
-        break;
-      case "instrument":
-        label = getInstrument(n);
-        break;
-    }
+    const label = labelForNode(n, colorBy, ctx);
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
   return [...counts.entries()]

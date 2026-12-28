@@ -1,9 +1,9 @@
 import { useMemo, useState, type ReactElement, type ReactNode } from "react";
 
+import { CollapsibleSection } from "./CollapsibleSection";
+import { DIMENSION_LABELS } from "../lib/constants";
 import { expandHierarchySelection, groupNodesByDimension } from "../lib/hierarchy";
 import type { HierarchyNodeRecord } from "../types";
-
-import "./panels.css";
 
 interface Props {
   nodes: HierarchyNodeRecord[];
@@ -12,14 +12,6 @@ interface Props {
   onChange: (ids: string[]) => void;
   children?: ReactNode;
 }
-
-const DIMENSION_LABELS: Record<string, string> = {
-  genre: "Genre",
-  instrument: "Instrument",
-  role: "Role",
-  fx: "FX",
-  character: "Character",
-};
 
 function DimTree({
   dimNodes,
@@ -93,23 +85,19 @@ export function HierarchicalFilter({ nodes, childrenMap, selectedIds, onChange, 
     <div className="hierarchy-filter">
       <div className="hierarchy-hint">Matching scope: {expanded.size} tag nodes</div>
       {[...byDim.entries()].map(([dim, dimNodes]) => (
-        <div key={dim} className="hierarchy-dim-block">
-          <button
-            type="button"
-            className="hierarchy-dim-toggle"
-            onClick={() => {
-              const next = new Set(openDims);
-              if (next.has(dim)) next.delete(dim);
-              else next.add(dim);
-              setOpenDims(next);
-            }}
-          >
-            {DIMENSION_LABELS[dim] ?? dim} {openDims.has(dim) ? "-" : "+"}
-          </button>
-          {openDims.has(dim) ? (
-            <DimTree dimNodes={dimNodes} selected={selected} onToggle={toggle} />
-          ) : null}
-        </div>
+        <CollapsibleSection
+          key={dim}
+          title={DIMENSION_LABELS[dim] ?? dim}
+          open={openDims.has(dim)}
+          onToggle={() => {
+            const next = new Set(openDims);
+            if (next.has(dim)) next.delete(dim);
+            else next.add(dim);
+            setOpenDims(next);
+          }}
+        >
+          <DimTree dimNodes={dimNodes} selected={selected} onToggle={toggle} />
+        </CollapsibleSection>
       ))}
       {children}
     </div>

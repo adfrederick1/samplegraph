@@ -59,6 +59,7 @@ export interface GraphData {
   links: GraphLink[];
 }
 
+/** Full sample row from GET /api/samples; used when list/detail API is wired in the UI. */
 export interface SampleRecord {
   id: number;
   local_path: string;
@@ -88,8 +89,10 @@ export interface GraphFilters {
   types: string[];
   bpmMin: number;
   bpmMax: number;
+  /** Phase 5: faceted search UI will populate structured metadata filters. */
   custom: MetadataFilter[];
   hierarchyTagIds: string[];
+  /** Reserved for session-scoped graph filter UI; hook support exists in useFilteredGraph. */
   sessionId: number | null;
 }
 

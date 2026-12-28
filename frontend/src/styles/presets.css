@@ -1,0 +1,35 @@
+.preset-dropdown-wrap select {
+  width: 100%;
+}
+
+.preset-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  font-size: var(--sg-font-size-xs);
+}
+
+.preset-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.preset-list-name {
+  flex: 1;
+}
+
+.preset-save-row {
+  display: flex;
+  gap: 4px;
+  margin-top: 8px;
+  align-items: center;
+}
+
+.preset-save-row input[type="text"] {
+  flex: 1;
+  font-size: var(--sg-font-size-sm);
+  padding: 4px 6px;
+}

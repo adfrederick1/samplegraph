@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { api } from "../lib/api";
 import { buildChildrenMap } from "../lib/hierarchy";
 import type { HierarchyNodeRecord } from "../types";
 
@@ -9,9 +10,7 @@ export function useTagHierarchy() {
 
   const reload = useCallback(async () => {
     try {
-      const res = await fetch("/api/tags/hierarchy");
-      if (!res.ok) throw new Error(`Hierarchy fetch failed: ${res.status}`);
-      const json = (await res.json()) as HierarchyNodeRecord[];
+      const json = await api.getTagHierarchy();
       setNodes(json);
       setError(null);
     } catch (e) {

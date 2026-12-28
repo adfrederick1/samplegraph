@@ -3,9 +3,9 @@
 # Electron dev (spawns Python sidecar from main process)
 dev: dev-frontend
 
-# Start the Python sidecar only (API / tests)
+# Start the Python sidecar only (API / tests); port from shared/defaults.json (override: SAMPLEGRAPH_PORT)
 dev-backend:
-	cd backend && uv run uvicorn samplegraph.main:app --reload --port 8742
+	cd backend && uv run uvicorn samplegraph.main:app --reload --port $$(python3 -c "import json; print(json.load(open('../shared/defaults.json'))['sidecarPort'])")
 
 # Electron + Vite renderer
 dev-frontend:

@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +10,12 @@ import { app, BrowserWindow, ipcMain, nativeImage } from "electron";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isDev = process.env.ELECTRON_DEV === "1";
 
+const repoDefaults = JSON.parse(
+  readFileSync(path.resolve(__dirname, "..", "..", "shared", "defaults.json"), "utf8"),
+) as { sidecarPort: number; viteDevPort: number };
+const sidecarPort = Number(process.env.SAMPLEGRAPH_PORT) || repoDefaults.sidecarPort;
+const viteDevPort = repoDefaults.viteDevPort;
+
 let sidecar: ChildProcess | null = null;
 
 function backendDir(): string {
@@ -16,7 +23,7 @@ function backendDir(): string {
 }
 
 function startSidecar(): void {
-  const uvicornArgs = ["run", "uvicorn", "samplegraph.main:app", "--port", "8742"];
+  const uvicornArgs = ["run", "uvicorn", "samplegraph.main:app", "--port", String(sidecarPort)];
   if (isDev) {
     uvicornArgs.push("--reload");
   }
@@ -35,7 +42,7 @@ function waitForHealth(timeoutMs = 120_000): Promise<void> {
   const start = Date.now();
   return new Promise((resolve, reject) => {
     const tick = () => {
-      const req = http.get("http://127.0.0.1:8742/api/health", (res) => {
+      const req = http.get(`http://127.0.0.1:${sidecarPort}/api/health`, (res) => {
         res.resume();
         if (res.statusCode === 200) {
           resolve();
@@ -70,7 +77,7 @@ async function createWindow(): Promise<void> {
   });
 
   if (isDev) {
-    await win.loadURL("http://localhost:5173");
+    await win.loadURL(`http://localhost:${viteDevPort}`);
   } else {
     await win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
   }

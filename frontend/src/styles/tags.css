@@ -1,0 +1,58 @@
+.panel-info .tag {
+  display: inline-block;
+  background: var(--sg-tag-bg);
+  border-radius: var(--sg-radius-tag);
+  padding: 2px 8px;
+  margin: 2px 4px 2px 0;
+  font-size: var(--sg-font-size-xs);
+}
+
+.tag-input-wrap {
+  position: relative;
+  margin: 8px 0;
+}
+
+.tag-input-ghost-field {
+  position: relative;
+  height: 28px;
+}
+
+.tag-input-mirror {
+  position: absolute;
+  left: 8px;
+  top: 4px;
+  pointer-events: none;
+  color: transparent;
+  font-size: var(--sg-font-size-sm);
+  white-space: pre;
+}
+
+.tag-ghost {
+  color: var(--sg-text-disabled);
+}
+
+.tag-input-real {
+  width: 100%;
+  background: var(--sg-input-bg);
+  border: 1px solid var(--sg-border-control);
+  color: var(--sg-text-body);
+  border-radius: var(--sg-radius-control);
+  padding: 4px 8px;
+  font-size: var(--sg-font-size-sm);
+}
+
+.tag-suggest-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  background: var(--sg-suggest-bg);
+  border: 1px solid var(--sg-border-control);
+  border-radius: var(--sg-radius-control);
+}
+
+.tag-suggest-list button {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+}

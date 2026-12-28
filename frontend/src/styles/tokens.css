@@ -1,0 +1,36 @@
+:root {
+  --sg-bg-panel: rgba(16, 16, 28, 0.92);
+  --sg-border-subtle: rgba(255, 255, 255, 0.08);
+  --sg-border-muted: rgba(255, 255, 255, 0.06);
+  --sg-border-control: rgba(255, 255, 255, 0.1);
+  --sg-border-control-strong: rgba(255, 255, 255, 0.12);
+  --sg-text-primary: #e0e0ec;
+  --sg-text-body: #ddd;
+  --sg-text-muted: #aaa;
+  --sg-text-dim: #888;
+  --sg-text-faint: #666;
+  --sg-text-disabled: #555;
+  --sg-text-white: #fff;
+  --sg-accent: rgba(90, 120, 255, 0.3);
+  --sg-accent-border: rgba(90, 120, 255, 0.5);
+  --sg-accent-chip-bg: rgba(90, 120, 255, 0.2);
+  --sg-accent-chip-border: rgba(90, 120, 255, 0.4);
+  --sg-accent-chip-text: #cce;
+  --sg-warn-bg: rgba(255, 180, 80, 0.2);
+  --sg-warn-border: rgba(255, 180, 80, 0.5);
+  --sg-error: #f88;
+  --sg-error-soft: #f99;
+  --sg-input-bg: rgba(255, 255, 255, 0.06);
+  --sg-tag-bg: rgba(255, 255, 255, 0.08);
+  --sg-suggest-bg: rgba(10, 10, 20, 0.95);
+  --sg-radius-panel: 12px;
+  --sg-radius-control: 6px;
+  --sg-radius-chip: 12px;
+  --sg-radius-tag: 4px;
+  --sg-blur-panel: 16px;
+  --sg-font-size-base: 13px;
+  --sg-font-size-sm: 12px;
+  --sg-font-size-xs: 11px;
+  --sg-font-size-xxs: 10px;
+  --sg-space-panel: 20px;
+}

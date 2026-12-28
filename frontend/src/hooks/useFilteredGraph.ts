@@ -1,13 +1,9 @@
 import { useMemo } from "react";
 
+import { BPM_MAX } from "../lib/constants";
+import { linkEndpointIds } from "../lib/graphLinks";
 import { expandHierarchySelection } from "../lib/hierarchy";
-import type { GraphData, GraphFilters, GraphLink, GraphNode, MetadataFilter } from "../types";
-
-function linkEndpoints(link: GraphLink): { source: number; target: number } {
-  const source = typeof link.source === "object" ? link.source.id : link.source;
-  const target = typeof link.target === "object" ? link.target.id : link.target;
-  return { source, target };
-}
+import type { GraphData, GraphFilters, GraphNode, MetadataFilter } from "../types";
 
 function getFieldValue(node: GraphNode, field: MetadataFilter["field"]): string | string[] {
   switch (field) {
@@ -71,7 +67,7 @@ export function useFilteredGraph(
       if (keySet && !keySet.has(node.key)) continue;
       if (typeSet && !typeSet.has(node.type)) continue;
 
-      const bpmFilterActive = filters.bpmMin > 0 || filters.bpmMax < 999;
+      const bpmFilterActive = filters.bpmMin > 0 || filters.bpmMax < BPM_MAX;
       if (bpmFilterActive && node.bpm > 0) {
         if (node.bpm < filters.bpmMin || node.bpm > filters.bpmMax) continue;
       }
@@ -96,7 +92,7 @@ export function useFilteredGraph(
 
     const nodes: GraphNode[] = data.nodes.filter((n) => visible.has(n.id));
     const links = data.links.filter((l) => {
-      const { source, target } = linkEndpoints(l);
+      const { source, target } = linkEndpointIds(l);
       return visible.has(source) && visible.has(target);
     });
 
