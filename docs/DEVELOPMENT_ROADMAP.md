@@ -117,52 +117,21 @@ budget for 60fps.
 - Multi-select drag (shift-click nodes, then drag the group)
 - Visual feedback during drag operation
 
-### 3.3 Drag-in from External Sources
-- Accept file drops from Finder/Explorer onto the app window
-- Accept folder drops for bulk import
-- Splice folder auto-detection and guided import
-
 
 ## Phase 4: Organization and Workflow (Weeks 7-8)
 
-### 4.1 Collections / Crates
-- Named groups of samples (like playlists)
-- Drag samples into collections from the graph
-- Collections visible as a sidebar list
-- Collection-scoped graph view
-
-### 4.2 Session Tracking
+### 4.1 Session Tracking
 - Samples dragged in during the same session auto-grouped
 - Session metadata: timestamp, source folder, sample count
 - Session visible as a "project" in the sidebar
 
-### 4.3 Bulk Import Wizard
-- Drop a folder, see progress bar
-- Review auto-detected tags (from Splice or Essentia) in a table
-- Edit/confirm tags before committing to the graph
-- Resume interrupted imports
-
-### 4.4 Manual Tag Editing
+### 4.2 Manual Tag Editing
 - Click a node, open detail panel
 - Edit tags, notes, key, BPM corrections
 - User edits marked as ground truth (prioritized over all other sources)
 - Undo/redo support
 
-### 4.5 Audio Data Preservation
-- Store all metadata and features in SampleGraph's own database
-- If a sample file is deleted or a subscription lapses, metadata persists
-- Export metadata as JSON for backup
-- **Audio file preservation**: optional local cache that copies audio files
-  into a SampleGraph-managed directory (`~/.samplegraph/audio/`)
-- Preserves playback and drag-to-DAW functionality if Splice subscription
-  lapses or files are deleted from the original location
-- Opt-in per sample, per pack, or bulk (all imported samples)
-- Deduplication via content hash (reuse Splice's `file_hash` from sounds.db)
-- Settings UI: enable/disable, configure cache directory, view disk usage
-- Graceful path resolution: check original path first, fall back to cache
-- See ADR 07 for rationale
-
-### 4.6 Graph Presets
+### 4.3 Graph Presets
 - Save/load named graph configurations
 - Built-in presets: "Genre Map", "Key Circle", "Producer Network", "BPM Spectrum"
 
@@ -239,6 +208,20 @@ foundation from Phases 1-4.
 
 ## Phase 6: Polish and Advanced (Ongoing)
 
+### 6.0 Audio Data Preservation
+- Store all metadata and features in SampleGraph's own database
+- If a sample file is deleted or a subscription lapses, metadata persists
+- Export metadata as JSON for backup
+- **Audio file preservation**: optional local cache that copies audio files
+  into a SampleGraph-managed directory (`~/.samplegraph/audio/`)
+- Preserves playback and drag-to-DAW functionality if Splice subscription
+  lapses or files are deleted from the original location
+- Opt-in per sample, per pack, or bulk (all imported samples)
+- Deduplication via content hash (reuse Splice's `file_hash` from sounds.db)
+- Settings UI: enable/disable, configure cache directory, view disk usage
+- Graceful path resolution: check original path first, fall back to cache
+- See ADR 07 for rationale
+
 ### 6.1 Minimap / Overview
 - Small overview panel showing full graph with viewport indicator
 - Click minimap to jump to that region
@@ -285,7 +268,19 @@ foundation from Phases 1-4.
 - WebGPU compute shaders for force layout + culling
 - Scales to 50k+ nodes at 60fps
 
-### 6.8 Multi-User / Sync (Future)
+### 6.8 Drag-in from External Sources
+- Accept file drops from Finder/Explorer onto the app window
+- Accept folder drops for bulk import
+- Splice folder auto-detection and guided import
+- Run inference to generate tags, embeddings, etc.
+
+### 6.9 Bulk Import Wizard
+- Drop a folder, see progress bar
+- Review auto-detected tags (from Splice or Essentia) in a table
+- Edit/confirm tags before committing to the graph
+- Resume interrupted imports
+
+### 6.10 Multi-User / Sync (Future)
 - Share collections and graph configurations between collaborators
 - Conflict resolution for concurrent edits
 
