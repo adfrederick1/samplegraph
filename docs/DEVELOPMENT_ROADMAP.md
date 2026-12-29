@@ -150,18 +150,13 @@ foundation from Phases 1-4.
 - Batch processing with resume capability
 - Embeddings computed lazily or on user request (not blocking import)
 
-### 5.2 Semantic Text Search
-- Search bar in the UI accepting natural language queries
-- Backend: CLAP text encoder maps query to 512-dim vector
-- Qdrant nearest-neighbor search returns ranked results
-- Results highlighted on the graph with animated focus
-
-### 5.3 Search by Example
+### 5.2 Search by Example
 - Select a sample, click "Find Similar"
 - Backend: cosine similarity on PANNs or CLAP embeddings
-- Results shown as highlighted neighbors on the graph
+- Results shown as highlighted neighbors on the graph, animate sparkles 
+  on the edges or draw new ones if they don't exist in the current graph config
 
-### 5.4 Top N Similar Samples
+### 5.3 Top N Similar Samples
 - When a sample is selected, compute its N most similar neighbors using
   embedding cosine similarity (CLAP/PANNs) combined with metadata overlap
   (genre, key, BPM proximity, tag overlap, pack)
@@ -172,7 +167,7 @@ foundation from Phases 1-4.
   in the graph, listen to its neighbors, hop through the similarity chain
 - Ranking blends embedding distance with metadata similarity for best results
 
-### 5.5 Embedding Projection Mode
+### 5.4 Embedding Projection Mode
 - Alternative layout: CLAP/PANNs embeddings projected to 3D via PCA or UMAP
 - PCA is the default projection (fast, deterministic, portable to Rust)
 - UMAP available as an optional higher-quality projection for exploring
@@ -182,28 +177,20 @@ foundation from Phases 1-4.
 - Shared color/size encoding between both views
 - See ADR 04 for the PCA-first rationale and UMAP/PCA tradeoffs
 
-### 5.6 Auto-Tag Suggestion
-- Lightweight classifier head (logistic regression) on PANNs/CLAP embeddings
+### 5.5 Auto-Tag Suggestion
+- Lightweight multilabel classifier head (logistic regression) on PANNs/CLAP embeddings
 - Trained on user-confirmed Splice tags as ground truth
-- Predicts genre, instrument, mood for untagged non-Splice samples
+- Predicts genre, instrument, mood for untagged non-Splice samples (each filterable category)
 - Suggestions shown in Tag Editor with accept/reject UI
-
-### 5.7 Genre/Mood/Instrument Inference
 - Essentia TensorFlow models for genre classification (400+ labels)
-- Mood detection (happy, sad, aggressive, relaxed)
 - Instrument detection (drums, bass, synth, vocals, guitar, etc.)
 - Results stored as provisional tags, confirmable by the user
 
-### 5.8 Tag Propagation
+### 5.6 Tag Propagation (tentative)
 - When user confirms a tag on one sample, suggest it for nearby samples
-  in embedding space
+  in embedding space - act as if it is accepted until rejected
 - Configurable propagation radius and confidence threshold
 - Batch accept/reject UI for propagated suggestions
-
-### 5.9 Faceted Filter + Search
-- Combine semantic query with structured filters
-- Example: "dark pad" + key=Cm + BPM=70-90 + instrument=synth
-- Filter controls in sidebar, combinable with search bar
 
 
 ## Phase 6: Polish and Advanced (Ongoing)

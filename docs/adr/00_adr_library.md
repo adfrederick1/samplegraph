@@ -11,3 +11,4 @@
 | 07 | [07_audio_file_preservation.md](07_audio_file_preservation.md) | Optional local audio cache to preserve files after subscription lapse |
 | 08 | [08_tag_hierarchy_design.md](08_tag_hierarchy_design.md) | Five-dimension tag hierarchy, unmapped staging, presets, and sessions |
 | 09 | [09_pre_ml_tech_debt.md](09_pre_ml_tech_debt.md) | Modularize backend, split CSS, centralize config before ML phase |
+| 10 | [10_clap_classifier_heads.md](10_clap_classifier_heads.md) | Frozen CLAP embeddings plus pack-stratified MLP classifier heads |

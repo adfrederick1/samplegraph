@@ -1,4 +1,4 @@
-.PHONY: dev dev-backend dev-frontend build test test-backend test-frontend lint clean
+.PHONY: dev dev-backend dev-frontend build test test-backend test-frontend lint clean install-ml embed train evaluate test-ml
 
 # Electron dev (spawns Python sidecar from main process)
 dev: dev-frontend
@@ -26,6 +26,28 @@ validate-ui:
 # Run Python tests
 test-backend:
 	cd backend && uv run pytest -v
+
+# Install ML optional dependencies
+install-ml:
+	cd backend && uv sync --extra ml
+
+# Batch CLAP embeddings for all samples in SampleGraph DB
+embed:
+	cd backend && uv run python -m samplegraph.ml.embeddings
+
+# Train classifier heads (requires embeddings)
+train:
+	cd backend && uv run python -m samplegraph.ml.train
+
+# Evaluate heads on pack-stratified test split
+evaluate:
+	cd backend && uv run python -m samplegraph.ml.evaluate
+
+ranking-eval:
+	cd backend && uv run python -m samplegraph.ml.ranking_eval
+
+test-ml:
+	cd backend && uv run pytest tests/test_ml_pipeline.py tests/test_ml_ranking.py -v
 
 # Run frontend tests
 test-frontend:
