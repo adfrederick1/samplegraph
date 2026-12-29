@@ -28,6 +28,45 @@ export function expandHierarchySelection(
   return expanded;
 }
 
+/** Toggle a node and all descendants in hierarchy filter selection. */
+export function toggleHierarchySelection(
+  selectedIds: string[],
+  id: string,
+  childrenMap: Map<string, string[]>,
+): string[] {
+  const next = new Set(selectedIds);
+  const subtree = expandHierarchySelection([id], childrenMap);
+  const selecting = !next.has(id);
+  if (selecting) {
+    for (const nodeId of subtree) {
+      next.add(nodeId);
+    }
+  } else {
+    for (const nodeId of subtree) {
+      next.delete(nodeId);
+    }
+  }
+  return [...next];
+}
+
+/** True when some but not all descendants of id are selected. */
+export function isHierarchyIndeterminate(
+  id: string,
+  selectedIds: Set<string>,
+  childrenMap: Map<string, string[]>,
+): boolean {
+  const kids = childrenMap.get(id) ?? [];
+  if (kids.length === 0) return false;
+  const subtree = expandHierarchySelection([id], childrenMap);
+  subtree.delete(id);
+  if (subtree.size === 0) return false;
+  let selectedCount = 0;
+  for (const nodeId of subtree) {
+    if (selectedIds.has(nodeId)) selectedCount++;
+  }
+  return selectedCount > 0 && selectedCount < subtree.size;
+}
+
 export function groupNodesByDimension(
   nodes: HierarchyNodeRecord[],
 ): Map<string, HierarchyNodeRecord[]> {

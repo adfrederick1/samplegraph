@@ -115,10 +115,8 @@ export function usePerfStats(
           capturedAt: Date.now(),
         };
         setStats(snapshot);
-        if (import.meta.env.DEV) {
-          (window as Window & { __SAMPLEGRAPH_PERF__?: PerfSnapshot }).__SAMPLEGRAPH_PERF__ =
-            snapshot;
-        }
+        (window as Window & { __SAMPLEGRAPH_PERF__?: PerfSnapshot }).__SAMPLEGRAPH_PERF__ =
+          snapshot;
       }
       raf = requestAnimationFrame(tick);
     };

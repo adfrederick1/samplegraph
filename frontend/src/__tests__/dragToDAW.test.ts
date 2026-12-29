@@ -49,6 +49,21 @@ describe("dragToDAW", () => {
     expect(pathsForDrag(n2, selected, byId)).toEqual(["/b.wav"]);
   });
 
+  it("startDrag hook can be wired to invoke file drag", () => {
+    const calls: string[][] = [];
+    const g = globalThis as typeof globalThis & {
+      samplegraph?: { startDrag: (paths: string[]) => void };
+    };
+    g.samplegraph = {
+      startDrag: (paths) => {
+        calls.push(paths);
+      },
+    };
+    g.samplegraph.startDrag(["/a.wav"]);
+    expect(calls).toEqual([["/a.wav"]]);
+    delete g.samplegraph;
+  });
+
   it("toggles ids in multi-select", () => {
     expect([...toggleMultiSelect(new Set([1, 2]), 3)]).toEqual([1, 2, 3]);
     expect([...toggleMultiSelect(new Set([1, 2]), 2)]).toEqual([1]);

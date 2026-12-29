@@ -25,17 +25,19 @@ export const DEFAULT_FILTERS: GraphFilters = {
 };
 
 export const DIMENSION_LABELS: Record<string, string> = {
-  genre: "Genre",
   instrument: "Instrument",
-  role: "Role",
+  genre: "Genre",
+  key: "Key",
   fx: "FX",
+  role: "Role",
   character: "Character",
 };
 
 export const HIERARCHY_DIMENSION_ORDER = [
-  "genre",
   "instrument",
-  "role",
+  "genre",
+  "key",
   "fx",
+  "role",
   "character",
 ] as const;

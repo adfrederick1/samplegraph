@@ -2,6 +2,7 @@ export interface GraphNode {
   id: number;
   name: string;
   key: string;
+  keyQuality?: string;
   bpm: number;
   type: string;
   genre: string;
@@ -9,6 +10,65 @@ export interface GraphNode {
   tags: string[];
   canonicalTags?: string[];
   path: string;
+  color?: string;
+  x?: number;
+  y?: number;
+  z?: number;
+  fx?: number;
+  fy?: number;
+  fz?: number;
+}
+
+export interface SnapshotLink {
+  source: number;
+  target: number;
+  reasons: string[];
+  strength: number;
+}
+
+export interface LegendEntry {
+  label: string;
+  color: string;
+}
+
+export interface SelectionState {
+  selectedId: number | null;
+  selectedIds: number[];
+  hoveredId: number | null;
+}
+
+export interface SimilarNeighbor {
+  id: number;
+  score: number;
+}
+
+export interface GraphSnapshot {
+  nodes: GraphNode[];
+  links: SnapshotLink[];
+  clusterLabels: ClusterLabel[];
+  legend: LegendEntry[];
+  selection: SelectionState;
+  playingId: number | null;
+  layoutMode: LayoutMode;
+  colorBy: ColorBy;
+  activeEdges: Record<EdgeType, boolean>;
+  filters: GraphFilters;
+  densityNote: string;
+  similarNeighbors: SimilarNeighbor[];
+  infoNode: GraphNode | null;
+  hierarchyNodes: HierarchyNodeRecord[];
+  playError: string | null;
+  /** Increments when graph structure changes; stable across color/selection changes. */
+  graphGeneration: number;
+  /** All key filter IDs from the full (unfiltered) sample set. */
+  availableKeys: string[];
+  /** All sample types from the full (unfiltered) sample set. */
+  availableTypes: string[];
+}
+
+export interface ClickNodeResult {
+  snapshot: GraphSnapshot;
+  action: "play" | "stop";
 }
 
 export interface HierarchyNodeRecord {

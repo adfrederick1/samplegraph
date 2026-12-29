@@ -7,6 +7,21 @@
   backdrop-filter: blur(var(--sg-blur-panel));
   -webkit-backdrop-filter: blur(var(--sg-blur-panel));
   font-size: var(--sg-font-size-base);
+  /* Let pointer events pass through to the graph canvas underneath.
+     Interactive children (buttons, inputs, selects) opt back in. */
+  pointer-events: none;
+}
+
+/* Re-enable pointer events on interactive elements inside panels. */
+.panel button,
+.panel input,
+.panel select,
+.panel textarea,
+.panel label,
+.panel a,
+.panel [role="button"],
+.panel .clickable {
+  pointer-events: auto;
 }
 
 .panel-left {
@@ -16,6 +31,8 @@
   max-height: calc(100vh - 40px);
   overflow-y: auto;
   padding: var(--sg-space-panel);
+  /* Left panel needs pointer-events for scrolling its content. */
+  pointer-events: auto;
 }
 
 .panel-left h2 {
@@ -48,6 +65,7 @@
   left: var(--sg-space-panel);
   padding: 16px var(--sg-space-panel);
   max-width: 380px;
+  pointer-events: auto;
 }
 
 .panel-info-wide {
@@ -71,10 +89,14 @@
   top: var(--sg-space-panel);
   left: 300px;
   right: 200px;
+  max-height: calc(100vh - 2 * var(--sg-space-panel));
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 0;
   padding: 10px 12px;
+  pointer-events: auto;
+  /* Interactive children inherit pointer-events:auto from generic .panel rules. */
 }
 
 .filter-top-row {
@@ -122,6 +144,7 @@
   right: var(--sg-space-panel);
   padding: 16px var(--sg-space-panel);
   text-align: right;
+  pointer-events: auto;
 }
 
 .stat-value {
@@ -137,6 +160,26 @@
   letter-spacing: 1px;
 }
 
+.redraw-btn {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  padding: 6px 0;
+  font-size: var(--sg-font-size-xxs);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--sg-text-faint);
+  background: transparent;
+  border: 1px solid var(--sg-border-subtle);
+  border-radius: var(--sg-radius-control);
+  cursor: pointer;
+}
+
+.redraw-btn:hover {
+  color: var(--sg-text-white);
+  border-color: var(--sg-border-control);
+}
+
 .perf-overlay {
   position: fixed;
   right: 12px;
@@ -150,7 +193,49 @@
   background: rgba(10, 10, 24, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 6px;
-  pointer-events: none;
+  pointer-events: auto;
+  max-width: 220px;
+}
+
+.perf-overlay-collapsed {
+  pointer-events: auto;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.perf-overlay-title {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(180, 200, 255, 0.9);
+}
+
+.perf-overlay-hide {
+  pointer-events: auto;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  color: rgba(180, 200, 255, 0.75);
+  font: inherit;
+  font-size: 10px;
+  text-transform: lowercase;
+  padding: 0;
+}
+
+.perf-bridge-section {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.perf-ipc-recent {
+  margin-top: 4px;
+  opacity: 0.85;
+  font-size: 10px;
 }
 
 .panel-player {
@@ -158,6 +243,7 @@
   right: var(--sg-space-panel);
   padding: 12px 16px;
   max-width: 360px;
+  pointer-events: auto;
 }
 
 .player-error {
@@ -172,6 +258,21 @@
   width: 100%;
   height: 100%;
   z-index: 1;
+}
+
+.rebuilding-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 48px;
+  pointer-events: none;
+  color: var(--sg-text-dim);
+  font-size: var(--sg-font-size-sm);
+  background: rgba(10, 10, 18, 0.35);
+  backdrop-filter: blur(2px);
 }
 
 .graph-shell canvas {

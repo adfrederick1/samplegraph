@@ -159,5 +159,14 @@ No environment variables are required for basic development. Optional:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `SAMPLEGRAPH_SPLICE_DB` | auto-detected | Override path to Splice sounds.db |
-| `SAMPLEGRAPH_DATA_DIR` | `~/.samplegraph` | Where SampleGraph stores its own SQLite DB and Qdrant data |
-| `SAMPLEGRAPH_PORT` | `8742` | Port for the Python sidecar API |
+| `SAMPLEGRAPH_DATA_DIR` | `<repo>/data` (dev) or `~/Library/Application Support/SampleGraph` (release app) | Directory containing `samplegraph.db` |
+| `SAMPLEGRAPH_PORT` | `8742` | Legacy; unused by the Tauri desktop app |
+
+### Installed macOS app
+
+Release builds store the database at `~/Library/Application Support/SampleGraph/samplegraph.db`. After `make build`, copy your dev database once if you want the same graph in the installed app:
+
+```bash
+mkdir -p ~/Library/Application\ Support/SampleGraph
+cp data/samplegraph.db ~/Library/Application\ Support/SampleGraph/
+```

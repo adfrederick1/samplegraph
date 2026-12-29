@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS samples (
     local_path TEXT NOT NULL,
     filename TEXT,
     audio_key TEXT,
+    key_quality TEXT,
     bpm INTEGER,
     duration_ms INTEGER,
     sample_type TEXT NOT NULL DEFAULT 'unknown',

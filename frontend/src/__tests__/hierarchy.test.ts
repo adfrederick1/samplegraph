@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { expandHierarchySelection } from "../lib/hierarchy";
+import {
+  expandHierarchySelection,
+  toggleHierarchySelection,
+} from "../lib/hierarchy";
 import { ghostSuffix, topPrefixMatch } from "../lib/tagAutocomplete";
 
 describe("hierarchy", () => {
@@ -10,6 +13,25 @@ describe("hierarchy", () => {
     ]);
     const expanded = expandHierarchySelection(["genre.house"], children);
     expect(expanded.has("genre.deep_house")).toBe(true);
+  });
+
+  it("selecting parent adds all descendants", () => {
+    const children = new Map<string, string[]>([
+      ["genre.pop", ["genre.hyperpop", "genre.indie_pop", "genre.synth_pop"]],
+    ]);
+    const next = toggleHierarchySelection([], "genre.pop", children);
+    expect(next.sort()).toEqual(
+      ["genre.pop", "genre.hyperpop", "genre.indie_pop", "genre.synth_pop"].sort(),
+    );
+  });
+
+  it("deselecting parent removes all descendants", () => {
+    const children = new Map<string, string[]>([
+      ["genre.pop", ["genre.hyperpop", "genre.indie_pop"]],
+    ]);
+    const selected = ["genre.pop", "genre.hyperpop", "genre.indie_pop"];
+    const next = toggleHierarchySelection(selected, "genre.pop", children);
+    expect(next).toEqual([]);
   });
 });
 

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#000000"/>
+  <!-- Triangle edges -->
+  <g stroke-width="28" stroke-linecap="round" fill="none" opacity="0.9">
+    <line x1="512" y1="198" x2="244" y2="726" stroke="#F5B942"/>
+    <line x1="244" y1="726" x2="780" y2="726" stroke="#42D9F5"/>
+    <line x1="780" y1="726" x2="512" y2="198" stroke="#F76B8A"/>
+  </g>
+  <!-- Three nodes (outer ring + core) -->
+  <g id="node-top">
+    <circle cx="512" cy="198" r="118" fill="none" stroke="#F5B942" stroke-width="36"/>
+    <circle cx="512" cy="198" r="52" fill="#F5B942"/>
+  </g>
+  <g id="node-left">
+    <circle cx="244" cy="726" r="118" fill="none" stroke="#42D9F5" stroke-width="36"/>
+    <circle cx="244" cy="726" r="52" fill="#42D9F5"/>
+  </g>
+  <g id="node-right">
+    <circle cx="780" cy="726" r="118" fill="none" stroke="#F76B8A" stroke-width="36"/>
+    <circle cx="780" cy="726" r="52" fill="#F76B8A"/>
+  </g>
+</svg>

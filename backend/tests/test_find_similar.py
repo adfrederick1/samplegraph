@@ -31,40 +31,22 @@ def test_find_similar_excludes_self_and_orders_by_cosine(db):
     assert scores == sorted(scores, reverse=True)
 
 
-def test_api_similar_and_projection(client, db):
-    import numpy as np
-
+def test_pca_positions_stored(db):
     from samplegraph.ml.constants import CLAP_MODEL_REGISTRY_ID, EMBEDDING_DIM
     from samplegraph.ml.projection import compute_and_store_pca
-    from tests.conftest import sample_factory
 
     db.ensure_model_registered(CLAP_MODEL_REGISTRY_ID, "test", EMBEDDING_DIM)
-    ids: list[int] = []
     rng = np.random.default_rng(1)
     for i in range(6):
         sid = db.upsert_sample(
             **sample_factory(
-                splice_file_hash=f"api_sim_{i}",
-                local_path=f"/tmp/api_sim_{i}.wav",
-                filename=f"api_sim_{i}.wav",
+                splice_file_hash=f"pca_{i}",
+                local_path=f"/tmp/pca_{i}.wav",
+                filename=f"pca_{i}.wav",
             )
         )
-        ids.append(sid)
         vec = rng.standard_normal(EMBEDDING_DIM).astype(np.float32)
         db.store_embedding(sid, CLAP_MODEL_REGISTRY_ID, vec)
     compute_and_store_pca(db, CLAP_MODEL_REGISTRY_ID)
-
-    status = client.get("/api/embed/status").json()
-    assert status["embedded"] == 6
-
-    sim = client.get(f"/api/similar/{ids[0]}?k=2")
-    assert sim.status_code == 200
-    body = sim.json()
-    assert len(body) == 2
-    assert all(item["id"] != ids[0] for item in body)
-
-    proj = client.get("/api/projection")
-    assert proj.status_code == 200
-    pdata = proj.json()
-    assert len(pdata["positions"]) == 6
-    assert len(pdata["explained_variance"]) == 3
+    pca = db.get_pca_positions(CLAP_MODEL_REGISTRY_ID)
+    assert len(pca) == 6

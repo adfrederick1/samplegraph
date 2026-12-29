@@ -1,9 +1,15 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+
+import {
+  readFilterExpanded,
+  writeFilterExpanded,
+} from "../lib/filterExpandedStorage";
 
 import { CollapsibleSection } from "./CollapsibleSection";
 import { HierarchicalFilter } from "./HierarchicalFilter";
 import { UnmappedTagReview } from "./UnmappedTagReview";
 import { toggleInArray } from "../lib/collections";
+import { formatKeyFilterLabel, nodeKeyFilterId } from "../lib/keyDisplay";
 import { BPM_MAX, BPM_MIN, DEFAULT_FILTERS } from "../lib/constants";
 import type { GraphData, GraphFilters, HierarchyNodeRecord } from "../types";
 
@@ -15,6 +21,10 @@ interface Props {
   hierarchyChildrenMap: Map<string, string[]>;
   hierarchyError?: string | null;
   onHierarchyPlaced: () => void;
+  /** All key filter IDs from the full unfiltered sample set. */
+  availableKeys?: string[];
+  /** All sample types from the full unfiltered sample set. */
+  availableTypes?: string[];
 }
 
 export function FilterBar({
@@ -25,21 +35,44 @@ export function FilterBar({
   hierarchyChildrenMap,
   hierarchyError,
   onHierarchyPlaced,
+  availableKeys: availableKeysProp,
+  availableTypes: availableTypesProp,
 }: Props) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(() => {
+    if (typeof sessionStorage === "undefined") return false;
+    return readFilterExpanded(sessionStorage);
+  });
   const [keysOpen, setKeysOpen] = useState(false);
   const [typesOpen, setTypesOpen] = useState(false);
   const [bpmOpen, setBpmOpen] = useState(false);
 
+  const setExpandedPersist = useCallback((next: boolean | ((v: boolean) => boolean)) => {
+    setExpanded((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      try {
+        writeFilterExpanded(sessionStorage, value);
+      } catch {
+        /* ignore quota / private mode */
+      }
+      return value;
+    });
+  }, []);
+
   const allKeys = useMemo(() => {
-    const s = new Set(data.nodes.map((n) => n.key).filter(Boolean));
+    if (availableKeysProp && availableKeysProp.length > 0) return availableKeysProp;
+    const s = new Set<string>();
+    for (const n of data.nodes) {
+      const id = nodeKeyFilterId(n);
+      if (id) s.add(id);
+    }
     return [...s].sort();
-  }, [data]);
+  }, [data, availableKeysProp]);
 
   const allTypes = useMemo(() => {
+    if (availableTypesProp && availableTypesProp.length > 0) return availableTypesProp;
     const s = new Set(data.nodes.map((n) => n.type).filter(Boolean));
     return [...s].sort();
-  }, [data]);
+  }, [data, availableTypesProp]);
 
   const activeFilterCount = useMemo(() => {
     let c = 0;
@@ -75,7 +108,7 @@ export function FilterBar({
         <button
           type="button"
           className="filter-toggle-btn"
-          onClick={() => setExpanded((v) => !v)}
+          onClick={() => setExpandedPersist((v) => !v)}
         >
           Filters {activeFilterCount > 0 ? `(${activeFilterCount})` : ""}{" "}
           {expanded ? "-" : "+"}
@@ -83,7 +116,11 @@ export function FilterBar({
       </div>
 
       {expanded && (
-        <div className="filter-expanded">
+        <div
+          className="filter-expanded"
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
           {hierarchyError ? <div className="error-hint">{hierarchyError}</div> : null}
           <div className="filter-actions-row">
             <button type="button" onClick={clearAll}>
@@ -122,7 +159,7 @@ export function FilterBar({
                         checked={filters.keys.includes(k)}
                         onChange={() => onChange({ keys: toggleInArray(filters.keys, k) })}
                       />
-                      {k.toUpperCase()}
+                      {formatKeyFilterLabel(k)}
                     </label>
                   </li>
                 ))}

@@ -2,10 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import ForceGraph3D, { type ForceGraphMethods } from "react-force-graph-3d";
 import * as THREE from "three";
 
-import { PerfOverlay } from "./PerfOverlay";
 import { useDragToDAW } from "../hooks/useDragToDAW";
 import { usePerfStats } from "../hooks/usePerfStats";
+import {
+  shouldReenableOrbitControls,
+  SUPPRESS_CLICK_CLEAR_MS,
+} from "../lib/orbitControlsGuard";
 import { computeEdgeRadius, nodeColor } from "../lib/palette";
+
+/** Adaptive orbit speed: mice produce small movementX/Y deltas while trackpads
+ *  produce large ones due to macOS acceleration.  We detect which device is
+ *  driving rotation from early drag events and pick the matching speed. */
+const ORBIT_SPEED_MOUSE = 8.0;
+const ORBIT_SPEED_TRACKPAD = 1.35;
+const DELTA_THRESHOLD = 10;
 import type {
   ClusterLabel,
   ColorBy,
@@ -68,8 +78,14 @@ interface Props {
   selectedIds: Set<number>;
   suppressClickRef: RefObject<boolean>;
   onSamplesDragged?: (sampleIds: number[]) => void;
+  onDragComplete?: () => void;
   colorContext?: ColorContext;
   layoutMode?: LayoutMode;
+  /** Positions and colors come from the Rust graph snapshot; skip D3 warmup. */
+  precomputedLayout?: boolean;
+  /** Bumps when Rust rebuilds graph structure (edges, filters, layout). */
+  graphGeneration?: number;
+  onGraphReady?: (api: ForceGraphMethods<GraphNode, object> | undefined) => void;
 }
 
 export function ForceGraphView({
@@ -83,19 +99,24 @@ export function ForceGraphView({
   selectedIds,
   suppressClickRef,
   onSamplesDragged,
+  onDragComplete,
   colorContext,
   layoutMode = "force",
+  precomputedLayout = false,
+  graphGeneration = 0,
+  onGraphReady,
 }: Props) {
   const ref = useRef<ForceGraphMethods<GraphNode, object> | undefined>(undefined);
   const labelsRef = useRef<THREE.Group | null>(null);
   const meshMap = useRef<Map<number, { mesh: THREE.Mesh; hex: string }>>(new Map());
+  const didInitialWarmup = useRef(false);
 
   const selectedKey = useMemo(
     () => [...selectedIds].sort((a, b) => a - b).join(","),
     [selectedIds],
   );
 
-  const { stats, onEngineTick, onEngineStop } = usePerfStats(
+  const { onEngineTick, onEngineStop } = usePerfStats(
     ref,
     graphData.nodes.length,
     graphData.links.length,
@@ -106,6 +127,7 @@ export function ForceGraphView({
     nodes: graphData.nodes,
     suppressClickRef,
     onSamplesDragged,
+    onDragComplete,
   });
 
   const edgeRadius = useMemo(
@@ -171,19 +193,40 @@ export function ForceGraphView({
     [onNodeDragEnd],
   );
 
+  // Keep refs so makeNode callback identity is stable across renders.
+  const colorByRef = useRef(colorBy);
+  colorByRef.current = colorBy;
+  const colorContextRef = useRef(colorContext);
+  colorContextRef.current = colorContext;
+
   const makeNode = useCallback(
     (node: object) => {
       const n = node as GraphNode;
-      const color = nodeColor(n, colorBy, colorContext);
+      const color = n.color ?? nodeColor(n, colorByRef.current, colorContextRef.current);
       const geo = n.type === "loop" ? sphereGeoBig : sphereGeoSmall;
       const mat = getSharedMaterial(color);
       const mesh = new THREE.Mesh(geo, mat);
       meshMap.current.set(n.id, { mesh, hex: color });
       return mesh;
     },
-    [colorBy, colorContext],
+    [], // stable -- reads latest values from refs
   );
 
+  // Sync mesh materials when colors change (same generation, in-place update).
+  useEffect(() => {
+    for (const nd of graphData.nodes) {
+      const n = nd as GraphNode;
+      const entry = meshMap.current.get(n.id);
+      if (!entry) continue;
+      const want = n.color ?? nodeColor(n, colorByRef.current, colorContextRef.current);
+      if (entry.hex !== want) {
+        entry.mesh.material = getSharedMaterial(want);
+        entry.hex = want;
+      }
+    }
+  }, [graphData, colorBy]);
+
+  // Apply highlight effects (selection/playback glow).
   useEffect(() => {
     for (const [id, entry] of meshMap.current) {
       applyNodeHighlight(
@@ -194,6 +237,145 @@ export function ForceGraphView({
       );
     }
   }, [playingId, selectedKey, selectedIds]);
+
+  // After the first render's warmup, disable warmup for subsequent data changes
+  // so sparkle-link updates don't freeze the main thread.
+  useEffect(() => {
+    if (!didInitialWarmup.current && graphData.nodes.length > 0) {
+      const timer = setTimeout(() => {
+        didInitialWarmup.current = true;
+      }, 500);
+      return () => clearTimeout(timer);
+    }
+  }, [graphData]);
+
+  // Keep TrackballControls screen dimensions in sync with actual canvas size.
+  useEffect(() => {
+    const g = ref.current;
+    if (!g) return;
+    const controls = g.controls() as { handleResize?: () => void; rotateSpeed?: number } | undefined;
+    if (!controls?.handleResize) return;
+
+    const onResize = () => controls.handleResize!();
+    window.addEventListener("resize", onResize);
+    // Also call it now in case graphData change re-created the controls
+    controls.handleResize();
+    if (typeof controls.rotateSpeed === "number") {
+      controls.rotateSpeed = ORBIT_SPEED_TRACKPAD;
+    }
+    return () => window.removeEventListener("resize", onResize);
+  }, [graphData]);
+
+  // Guard: re-enable orbit controls whenever they get stuck disabled.
+  //
+  // The 3d-force-graph library sets controls.enabled = false during a node
+  // drag (DragControls "dragstart") and re-enables on "dragend".  If the
+  // library rebuilds DragControls mid-drag (because graphData changed, e.g.
+  // sparkle links arrived), the old DragControls is disposed before "dragend"
+  // fires, leaving TrackballControls permanently stuck.
+  //
+  // We fix this in two ways:
+  //   1. Listen for pointerup on the canvas -- if controls are disabled when
+  //      no pointer is held, re-enable immediately.
+  //   2. On every graphData change, force re-enable.
+  useEffect(() => {
+    const g = ref.current;
+    if (!g) return;
+    const controls = g.controls() as { enabled?: boolean } | undefined;
+    if (!controls) return;
+
+    const canvas = g.renderer().domElement;
+    let pointersDown = 0;
+
+    const onPointerDown = () => { pointersDown++; };
+    const onPointerUp = () => {
+      pointersDown = Math.max(0, pointersDown - 1);
+      if (shouldReenableOrbitControls(pointersDown, controls.enabled === false)) {
+        controls.enabled = true;
+      }
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, SUPPRESS_CLICK_CLEAR_MS);
+    };
+
+    canvas.addEventListener("pointerdown", onPointerDown, true);
+    canvas.addEventListener("pointerup", onPointerUp, true);
+    canvas.addEventListener("pointercancel", onPointerUp, true);
+    canvas.addEventListener("pointerleave", onPointerUp, true);
+
+    // Also force-enable on graphData change (this effect re-runs).
+    if (controls.enabled === false) {
+      controls.enabled = true;
+    }
+
+    return () => {
+      canvas.removeEventListener("pointerdown", onPointerDown, true);
+      canvas.removeEventListener("pointerup", onPointerUp, true);
+      canvas.removeEventListener("pointercancel", onPointerUp, true);
+      canvas.removeEventListener("pointerleave", onPointerUp, true);
+    };
+  }, [graphData, suppressClickRef]);
+
+  // RAF watchdog: recover if controls stay disabled without an active pointer.
+  // Also adaptively sets rotateSpeed based on input device (mouse vs trackpad).
+  useEffect(() => {
+    const g = ref.current;
+    if (!g) return;
+    let raf = 0;
+    let pointersDown = 0;
+    let targetSpeed = ORBIT_SPEED_TRACKPAD;
+    let dragMoveCount = 0;
+    const canvas = g.renderer().domElement;
+    const onDown = () => {
+      pointersDown++;
+      dragMoveCount = 0;
+    };
+    const onUp = () => {
+      pointersDown = Math.max(0, pointersDown - 1);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (pointersDown === 0) return;
+      dragMoveCount++;
+      if (dragMoveCount > 3) return;
+      const delta = Math.sqrt(e.movementX ** 2 + e.movementY ** 2);
+      if (delta < DELTA_THRESHOLD) {
+        targetSpeed = ORBIT_SPEED_MOUSE;
+      } else {
+        targetSpeed = ORBIT_SPEED_TRACKPAD;
+      }
+    };
+    canvas.addEventListener("pointerdown", onDown, true);
+    canvas.addEventListener("pointerup", onUp, true);
+    canvas.addEventListener("pointercancel", onUp, true);
+    canvas.addEventListener("pointermove", onMove, true);
+
+    const tick = () => {
+      const controls = g.controls() as { enabled?: boolean; rotateSpeed?: number } | undefined;
+      if (controls) {
+        if (shouldReenableOrbitControls(pointersDown, controls.enabled === false)) {
+          controls.enabled = true;
+        }
+        if (typeof controls.rotateSpeed === "number" && controls.rotateSpeed !== targetSpeed) {
+          controls.rotateSpeed = targetSpeed;
+        }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      canvas.removeEventListener("pointerdown", onDown, true);
+      canvas.removeEventListener("pointerup", onUp, true);
+      canvas.removeEventListener("pointercancel", onUp, true);
+      canvas.removeEventListener("pointermove", onMove, true);
+    };
+  }, [graphData]);
+
+  // Graph structure changes (edge toggles, filters) are handled by remounting
+  // the ForceGraph3D component via the `key` prop that includes graphGeneration.
+  // We intentionally do NOT call g.d3ReheatSimulation() because the library's
+  // internal state.resetCountdown() is undefined with cooldownTicks=0.
 
   // Scene setup
   useEffect(() => {
@@ -212,6 +394,23 @@ export function ForceGraphView({
     setTimeout(() => {
       g.cameraPosition({ x: 300, y: 150, z: 300 }, { x: 0, y: 0, z: 0 }, 2000);
     }, 300);
+
+    // Fix TrackballControls screen dimensions.  The controls are created
+    // by three-render-objects before the renderer calls setSize(), so
+    // handleResize() reads the default 300x150 canvas dimensions.
+    // We call it again after the renderer has the correct viewport.
+    const controls = g.controls() as {
+      handleResize?: () => void;
+      rotateSpeed?: number;
+    } | undefined;
+    if (controls) {
+      if (controls.handleResize) {
+        controls.handleResize();
+      }
+      if (typeof controls.rotateSpeed === "number") {
+        controls.rotateSpeed = ORBIT_SPEED_TRACKPAD;
+      }
+    }
   }, []);
 
   // Cluster labels as floating 3D text sprites
@@ -297,6 +496,14 @@ export function ForceGraphView({
     };
   }, []);
 
+  useEffect(() => {
+    if (!onGraphReady) return;
+    const id = requestAnimationFrame(() => {
+      onGraphReady(ref.current);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [graphData, onGraphReady]);
+
   return (
     <>
       <ForceGraph3D
@@ -312,9 +519,15 @@ export function ForceGraphView({
         linkDirectionalParticles={linkParticlesFn}
         linkDirectionalParticleWidth={linkParticleWidthFn}
         linkDirectionalParticleColor={linkParticleColorFn}
-        d3AlphaDecay={0.03}
-        d3VelocityDecay={0.35}
-        warmupTicks={layoutMode === "force" ? 90 : 0}
+        d3AlphaDecay={precomputedLayout ? 1 : 0.03}
+        d3VelocityDecay={precomputedLayout ? 1 : 0.35}
+        warmupTicks={
+          precomputedLayout || didInitialWarmup.current
+            ? 0
+            : layoutMode === "force"
+              ? 120
+              : 0
+        }
         cooldownTicks={0}
         cooldownTime={0}
         onEngineTick={onEngineTick}
@@ -327,7 +540,6 @@ export function ForceGraphView({
         onBackgroundClick={onBackgroundClick ? onBackgroundClickFn : undefined}
         nodeThreeObject={makeNode}
       />
-      <PerfOverlay stats={stats} />
     </>
   );
 }

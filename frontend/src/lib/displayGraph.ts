@@ -1,7 +1,7 @@
 import { linkEndpointIds } from "./graphLinks";
 import type { GraphData, GraphLink, GraphNode, LayoutMode } from "../types";
 
-export type LayoutNode = GraphNode & { fx?: number; fy?: number; fz?: number };
+export type LayoutNode = GraphNode;
 
 export interface DisplayGraphInput {
   filtered: GraphData;

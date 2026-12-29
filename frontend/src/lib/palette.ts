@@ -1,4 +1,5 @@
 import type { ColorBy, ColorContext, GraphNode, HierarchyNodeRecord } from "../types";
+import { formatKeyFilterLabel, nodeKeyFilterId } from "./keyDisplay";
 
 /** OKLCH pastels L=0.9, golden-angle hue spacing */
 export const PASTEL = [
@@ -96,8 +97,10 @@ function labelForNode(node: GraphNode, colorBy: ColorBy, ctx?: ColorContext): st
   switch (colorBy) {
     case "genre":
       return node.genre || "unknown";
-    case "key":
-      return (node.key || "none").toUpperCase();
+    case "key": {
+      const id = nodeKeyFilterId(node);
+      return id ? formatKeyFilterLabel(id) : "NONE";
+    }
     case "type":
       return node.type || "unknown";
     case "pack":
@@ -115,27 +118,6 @@ export function nodeColor(
   ctx?: ColorContext,
 ): string {
   return colorForKey(labelForNode(node, colorBy, ctx));
-}
-
-export function buildLegend(
-  nodes: GraphNode[],
-  colorBy: ColorBy,
-  ctx?: ColorContext,
-  limit = 14,
-): Array<{ label: string; color: string }> {
-  const counts = new Map<string, number>();
-
-  for (const n of nodes) {
-    const label = labelForNode(n, colorBy, ctx);
-    counts.set(label, (counts.get(label) ?? 0) + 1);
-  }
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, limit)
-    .map(([label]) => ({
-      label,
-      color: colorForKey(label),
-    }));
 }
 
 export function computeEdgeRadius(linkCount: number, nodeCount: number): number {

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
+import { bridge } from "../lib/bridge";
 import { api } from "../lib/api";
+import { isTauri } from "../lib/tauri";
 import type { GraphPreset, GraphPresetConfig } from "../types";
 
 
@@ -16,7 +18,7 @@ export function PresetSelector({ currentConfig, onApply }: Props) {
 
   const reload = useCallback(async () => {
     try {
-      setPresets(await api.listPresets());
+      setPresets(isTauri() ? await bridge.getPresets() : await api.listPresets());
     } catch {
       setPresets([]);
     }
@@ -29,7 +31,11 @@ export function PresetSelector({ currentConfig, onApply }: Props) {
   const saveCurrent = async () => {
     const name = presetName.trim();
     if (!name) return;
-    await api.savePreset(name, currentConfig, false);
+    if (isTauri()) {
+      await bridge.savePreset(name, currentConfig, false);
+    } else {
+      await api.savePreset(name, currentConfig, false);
+    }
     setPresetName("");
     setSaving(false);
     await reload();
@@ -37,7 +43,11 @@ export function PresetSelector({ currentConfig, onApply }: Props) {
 
   const deletePreset = async (id: number, e: React.MouseEvent) => {
     e.stopPropagation();
-    await api.deletePreset(id);
+    if (isTauri()) {
+      await bridge.deletePreset(id);
+    } else {
+      await api.deletePreset(id);
+    }
     await reload();
   };
 

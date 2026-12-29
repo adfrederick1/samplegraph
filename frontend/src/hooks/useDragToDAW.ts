@@ -2,6 +2,7 @@ import { useCallback, useRef } from "react";
 import * as THREE from "three";
 
 import { pathsForDrag } from "../lib/dragToDAW";
+import { SUPPRESS_CLICK_CLEAR_MS } from "../lib/orbitControlsGuard";
 import type { GraphNode } from "../types";
 
 type RuntimeNode = GraphNode & {
@@ -19,6 +20,7 @@ interface Options {
   nodes: GraphNode[];
   suppressClickRef: React.RefObject<boolean>;
   onSamplesDragged?: (sampleIds: number[]) => void;
+  onDragComplete?: () => void;
 }
 
 interface DragSession {
@@ -39,10 +41,11 @@ function pinNodeToOrigin(node: RuntimeNode, session: DragSession): void {
   }
 }
 
-export function useDragToDAW({ selectedIds, nodes, suppressClickRef, onSamplesDragged }: Options) {
+export function useDragToDAW({ selectedIds, nodes, suppressClickRef, onSamplesDragged, onDragComplete }: Options) {
   const selectedRef = useRef(selectedIds);
   const nodesByIdRef = useRef<Map<number, GraphNode>>(new Map());
   const sessionRef = useRef<DragSession | null>(null);
+  const suppressClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   selectedRef.current = selectedIds;
   nodesByIdRef.current = new Map(nodes.map((n) => [n.id, n]));
@@ -86,14 +89,31 @@ export function useDragToDAW({ selectedIds, nodes, suppressClickRef, onSamplesDr
     [suppressClickRef, onSamplesDragged],
   );
 
-  const onNodeDragEnd = useCallback((nodeObj: object) => {
-    const node = nodeObj as RuntimeNode;
-    const session = sessionRef.current;
-    if (session) {
-      pinNodeToOrigin(node, session);
+  const scheduleSuppressClear = useCallback(() => {
+    if (suppressClearTimerRef.current) {
+      clearTimeout(suppressClearTimerRef.current);
     }
-    sessionRef.current = null;
-  }, []);
+    suppressClearTimerRef.current = setTimeout(() => {
+      suppressClickRef.current = false;
+      suppressClearTimerRef.current = null;
+    }, SUPPRESS_CLICK_CLEAR_MS);
+  }, [suppressClickRef]);
+
+  const onNodeDragEnd = useCallback(
+    (nodeObj: object) => {
+      const node = nodeObj as RuntimeNode;
+      const session = sessionRef.current;
+      if (session) {
+        pinNodeToOrigin(node, session);
+      }
+      sessionRef.current = null;
+      scheduleSuppressClear();
+      if (session?.nativeDragFired) {
+        onDragComplete?.();
+      }
+    },
+    [scheduleSuppressClear, onDragComplete],
+  );
 
   return { onNodeDrag, onNodeDragEnd };
 }

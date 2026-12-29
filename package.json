@@ -1,0 +1,13 @@
+{
+  "name": "samplegraph",
+  "private": true,
+  "scripts": {
+    "tauri": "tauri",
+    "dev:tauri": "tauri dev --config src-tauri/tauri.conf.json",
+    "build:tauri": "tauri build --config src-tauri/tauri.conf.json",
+    "sg": "node scripts/sg.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

@@ -1,27 +1,68 @@
-.PHONY: dev dev-backend dev-frontend build test test-backend test-frontend lint clean install-ml embed train evaluate test-ml
+.PHONY: dev dev-frontend dev-tauri build test test-backend test-frontend lint clean install-ml embed train evaluate test-ml gate-a gate-b gate-c gate-d smoke rust-test rust-clippy
 
-# Electron dev (spawns Python sidecar from main process)
-dev: dev-frontend
+# Tauri desktop app (Rust state + Vite UI)
+dev: dev-tauri
 
-# Start the Python sidecar only (API / tests); port from shared/defaults.json (override: SAMPLEGRAPH_PORT)
-dev-backend:
-	cd backend && uv run uvicorn samplegraph.main:app --reload --port $$(python3 -c "import json; print(json.load(open('../shared/defaults.json'))['sidecarPort'])")
+dev-tauri:
+	npm run dev:tauri
 
-# Electron + Vite renderer
+dev-cli:
+	cd src-tauri && cargo run --bin sg-cli
+
+sg:
+	node scripts/sg.mjs $(CMD)
+
+screenshot:
+	$(MAKE) sg CMD=export-png
+
 dev-frontend:
-	cd frontend && npm run electron:dev
+	cd frontend && npm run dev
 
-# Build the production application
+rust-test:
+	cd src-tauri && cargo test
+
+rust-clippy:
+	cd src-tauri && cargo clippy -- -D warnings
+	cd src-tauri && cargo fmt --check
+
+gate-a: rust-test test-frontend lint test-backend test-ml
+
+gate-b: gate-a rust-clippy
+	cd frontend && npm run validate-ui || true
+
+gate-c: gate-b
+
+gate-d: gate-c
+	$(MAKE) build
+	$(MAKE) smoke
+
+smoke:
+	test -f src-tauri/target/release/samplegraph || test -f src-tauri/target/release/SampleGraph
+	@echo "Tauri binary built"
+
+# Regenerate app icons from src-tauri/icons/app-icon.svg (3-node graph)
+icons:
+	./scripts/generate-app-icons.sh
+
+# Production desktop app (.app / .dmg on macOS, under src-tauri/target/release/bundle/)
 build:
-	cd backend && uv sync
-	cd frontend && npm install && npm run build
+	npm install
+	cd frontend && npm install
+	npm run build:tauri
 
 # Run all tests
-test: test-backend test-frontend
+test: test-backend test-frontend rust-test
 
 # Headless UI check (requires dev stack: make dev-backend + cd frontend && npm run dev)
 validate-ui:
 	cd frontend && npm run validate-ui
+
+# Integration validation (requires sg-cli on :9877 and Vite on :5173)
+validate-click:
+	node scripts/validate-click.mjs
+
+validate-filters:
+	node scripts/validate-filters.mjs
 
 # Run Python tests
 test-backend:

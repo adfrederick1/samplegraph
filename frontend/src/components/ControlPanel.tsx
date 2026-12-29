@@ -1,13 +1,11 @@
 import { PresetSelector } from "./PresetSelector";
-import { buildLegend } from "../lib/palette";
 import { EDGE_TYPES } from "../lib/constants";
 import type {
   ColorBy,
-  ColorContext,
   EdgeType,
-  GraphNode,
   GraphPresetConfig,
   LayoutMode,
+  LegendEntry,
 } from "../types";
 
 interface Props {
@@ -15,11 +13,10 @@ interface Props {
   onColorBy: (v: ColorBy) => void;
   activeEdges: Record<EdgeType, boolean>;
   onToggleEdge: (t: EdgeType) => void;
-  nodes: GraphNode[];
+  legend: LegendEntry[];
   densityNote: string;
   presetConfig: GraphPresetConfig;
   onApplyPreset: (config: GraphPresetConfig) => void;
-  colorContext?: ColorContext;
   layoutMode: LayoutMode;
   onLayoutMode: (mode: LayoutMode) => void;
 }
@@ -29,15 +26,13 @@ export function ControlPanel({
   onColorBy,
   activeEdges,
   onToggleEdge,
-  nodes,
+  legend,
   densityNote,
   presetConfig,
   onApplyPreset,
-  colorContext,
   layoutMode,
   onLayoutMode,
 }: Props) {
-  const legend = buildLegend(nodes, colorBy, colorContext);
 
   return (
     <div className="panel panel-left">
@@ -75,22 +70,24 @@ export function ControlPanel({
           </button>
         </div>
       </section>
-      <section>
-        <h3>Edges Show</h3>
-        <div className="btn-row">
-          {EDGE_TYPES.map((t) => (
-            <button
-              key={t}
-              type="button"
-              className={activeEdges[t] ? "active" : ""}
-              onClick={() => onToggleEdge(t)}
-            >
-              {t === "bpm" ? "BPM" : t.charAt(0).toUpperCase() + t.slice(1)}
-            </button>
-          ))}
-        </div>
-        <p className="hint">{densityNote}</p>
-      </section>
+      {layoutMode === "force" && (
+        <section>
+          <h3>Edges Show</h3>
+          <div className="btn-row">
+            {EDGE_TYPES.map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={activeEdges[t] ? "active" : ""}
+                onClick={() => onToggleEdge(t)}
+              >
+                {t === "bpm" ? "BPM" : t.charAt(0).toUpperCase() + t.slice(1)}
+              </button>
+            ))}
+          </div>
+          <p className="hint">{densityNote}</p>
+        </section>
+      )}
       <section>
         <h3>Legend</h3>
         {legend.map((item) => (
