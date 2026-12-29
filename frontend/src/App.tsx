@@ -1,4 +1,6 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { api } from "./lib/api";
 
 import { AudioPlayer } from "./components/AudioPlayer";
 import { ControlPanel } from "./components/ControlPanel";
@@ -21,9 +23,11 @@ import type {
   ColorBy,
   ColorContext,
   EdgeType,
+  GraphData,
   GraphFilters,
   GraphNode,
   GraphPresetConfig,
+  LayoutMode,
 } from "./types";
 
 export default function App() {
@@ -35,6 +39,13 @@ export default function App() {
   const suppressClickRef = useRef(false);
   const [filters, setFilters] = useState<GraphFilters>(DEFAULT_FILTERS);
   const [graphRefresh, setGraphRefresh] = useState(0);
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>("force");
+  const [projectionPositions, setProjectionPositions] = useState<
+    Record<number, [number, number, number]>
+  >({});
+  const [similarNeighbors, setSimilarNeighbors] = useState<
+    { id: number; score: number }[]
+  >([]);
 
   const { nodes: hierarchyNodes, childrenMap, error: hierarchyError, reload: reloadHierarchy } =
     useTagHierarchy();
@@ -87,6 +98,92 @@ export default function App() {
     [filtered],
   );
 
+  const primarySelected = useMemo(() => {
+    if (selected) return selected;
+    if (selectedIds.size === 1) {
+      const id = [...selectedIds][0];
+      return filtered?.nodes.find((n) => n.id === id) ?? null;
+    }
+    return null;
+  }, [selected, selectedIds, filtered]);
+
+  useEffect(() => {
+    if (!primarySelected) {
+      setSimilarNeighbors([]);
+      return;
+    }
+    let cancelled = false;
+    void api
+      .getSimilar(primarySelected.id, 5)
+      .then((rows) => {
+        if (!cancelled) {
+          setSimilarNeighbors(rows.map((r) => ({ id: r.id, score: r.score })));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSimilarNeighbors([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [primarySelected?.id]);
+
+  useEffect(() => {
+    if (layoutMode !== "projection") return;
+    let cancelled = false;
+    void api
+      .getProjection()
+      .then((res) => {
+        if (cancelled) return;
+        const map: Record<number, [number, number, number]> = {};
+        for (const [key, pos] of Object.entries(res.positions)) {
+          map[Number(key)] = pos;
+        }
+        setProjectionPositions(map);
+      })
+      .catch(() => {
+        if (!cancelled) setProjectionPositions({});
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [layoutMode]);
+
+  const displayGraph: GraphData | null = useMemo(() => {
+    if (!filtered) return null;
+    let links = filtered.links;
+    if (primarySelected && similarNeighbors.length > 0) {
+      const sparkle = similarNeighbors.map((n) => ({
+        source: primarySelected.id,
+        target: n.id,
+        reasons: ["similarity"],
+        strength: n.score,
+      }));
+      links = [...filtered.links, ...sparkle];
+    }
+    type LayoutNode = GraphNode & { fx?: number; fy?: number; fz?: number };
+    const nodes: LayoutNode[] = filtered.nodes.map((n) => {
+      const copy: LayoutNode = { ...n };
+      if (layoutMode === "projection") {
+        const pos = projectionPositions[n.id];
+        if (pos) {
+          copy.fx = pos[0];
+          copy.fy = pos[1];
+          copy.fz = pos[2];
+        }
+      }
+      return copy;
+    });
+    if (layoutMode === "force") {
+      for (const n of nodes) {
+        delete n.fx;
+        delete n.fy;
+        delete n.fz;
+      }
+    }
+    return { nodes, links };
+  }, [filtered, primarySelected, similarNeighbors, layoutMode, projectionPositions]);
+
   const densityNote = useMemo(() => {
     if (!filtered) return "";
     const maxPossible = (filtered.nodes.length * (filtered.nodes.length - 1)) / 2;
@@ -122,7 +219,7 @@ export default function App() {
             <GraphErrorBoundary>
               <ForceGraphView
                 key={colorBy}
-                graphData={filtered}
+                graphData={displayGraph ?? filtered}
                 colorBy={colorBy}
                 onHover={setHovered}
                 onNodeClick={handleNodeClick}
@@ -132,6 +229,7 @@ export default function App() {
                 suppressClickRef={suppressClickRef}
                 onSamplesDragged={(ids) => void recordDragToSession(ids)}
                 colorContext={colorContext}
+                layoutMode={layoutMode}
               />
             </GraphErrorBoundary>
           </div>
@@ -145,6 +243,8 @@ export default function App() {
             presetConfig={presetConfig}
             onApplyPreset={applyPreset}
             colorContext={colorContext}
+            layoutMode={layoutMode}
+            onLayoutMode={setLayoutMode}
           />
           <FilterBar
             data={data ?? filtered}

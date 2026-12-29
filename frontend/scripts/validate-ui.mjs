@@ -19,6 +19,31 @@ page.on("pageerror", (err) => errors.push(String(err)));
 await page.goto("http://localhost:5173/", { waitUntil: "networkidle0", timeout: 60000 });
 await new Promise((r) => setTimeout(r, 8000));
 
+const dir = dirname(fileURLToPath(import.meta.url));
+const shotBase = join(dir, "..");
+
+const clickedEmbedding = await page.evaluate(() => {
+  const buttons = [...document.querySelectorAll("button")];
+  const btn = buttons.find((b) => b.textContent?.trim() === "Embedding");
+  if (!btn) return false;
+  btn.click();
+  return true;
+});
+if (clickedEmbedding) {
+  await new Promise((r) => setTimeout(r, 4000));
+  await page.screenshot({ path: join(shotBase, "tmp-validate-projection.png") });
+}
+
+const canvas = await page.$("canvas");
+if (canvas) {
+  const box = await canvas.boundingBox();
+  if (box) {
+    await page.mouse.click(box.x + box.width * 0.52, box.y + box.height * 0.48);
+    await new Promise((r) => setTimeout(r, 2500));
+    await page.screenshot({ path: join(shotBase, "tmp-validate-sparkle.png") });
+  }
+}
+
 const state = await page.evaluate(() => {
   const canvas = document.querySelector("canvas");
   const status = document.querySelector(".graph-status")?.textContent ?? "";

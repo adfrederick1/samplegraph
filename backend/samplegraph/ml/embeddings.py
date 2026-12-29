@@ -159,6 +159,10 @@ def main() -> int:
     count = embed_all_samples(db, encoder, progress_cb=_print_progress)
     elapsed = time.time() - start
     print(f"Done. Embedded {count} samples in {elapsed:.1f}s.", flush=True)
+    from samplegraph.ml.projection import compute_and_store_pca
+
+    pca_info = compute_and_store_pca(db, CLAP_MODEL_REGISTRY_ID)
+    print(f"PCA: {pca_info.get('count', 0)} samples, variance={pca_info.get('explained_variance')}", flush=True)
     return 0
 
 

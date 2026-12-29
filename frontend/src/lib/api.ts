@@ -99,4 +99,18 @@ export const api = {
 
   deletePreset: (id: number) =>
     apiFetch<void>(`/api/presets/${id}`, { method: "DELETE" }),
+
+  getSimilar: (sampleId: number, k = 5) =>
+    apiFetch<{ id: number; name: string; score: number; genre: string; path: string }[]>(
+      `/api/similar/${sampleId}?k=${k}`,
+    ),
+
+  getProjection: (modelId?: string) => {
+    const q = modelId ? `?model_id=${encodeURIComponent(modelId)}` : "";
+    return apiFetch<{
+      positions: Record<string, [number, number, number]>;
+      explained_variance: number[];
+      model_id: string;
+    }>(`/api/projection${q}`);
+  },
 };

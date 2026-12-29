@@ -26,6 +26,7 @@ class Database(
         with self._connect() as conn:
             conn.executescript(_SCHEMA_PATH.read_text())
             self._seed_tag_hierarchy(conn)
+        self.ensure_embedding_schema()
 
 
 __all__ = ["Database", "SampleRow"]

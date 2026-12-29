@@ -77,6 +77,8 @@ export type ColorBy = "genre" | "key" | "type" | "pack" | "instrument";
 
 export type EdgeType = "genre" | "key" | "bpm" | "pack" | "tag";
 
+export type LayoutMode = "force" | "projection";
+
 export interface MetadataFilter {
   field: "genre" | "key" | "type" | "pack" | "tag";
   mode: "is" | "is_not";

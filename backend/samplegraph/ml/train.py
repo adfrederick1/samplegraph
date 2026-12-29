@@ -227,6 +227,9 @@ def main() -> int:
     metrics = train_heads(db, embeddings)
     for dim, info in metrics.items():
         print(f"{dim}: {info}")
+    from samplegraph.ml.projection import compute_and_store_pca
+
+    compute_and_store_pca(db, CLAP_MODEL_REGISTRY_ID)
     return 0
 
 

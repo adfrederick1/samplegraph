@@ -4,7 +4,15 @@ import * as THREE from "three";
 
 import { useDragToDAW } from "../hooks/useDragToDAW";
 import { computeEdgeRadius, nodeColor } from "../lib/palette";
-import type { ClusterLabel, ColorBy, ColorContext, GraphData, GraphNode } from "../types";
+import type {
+  ClusterLabel,
+  ColorBy,
+  ColorContext,
+  GraphData,
+  GraphLink,
+  GraphNode,
+  LayoutMode,
+} from "../types";
 
 const sphereGeoSmall = new THREE.SphereGeometry(2, 20, 14);
 const sphereGeoBig = new THREE.SphereGeometry(3.5, 20, 14);
@@ -33,6 +41,7 @@ interface Props {
   suppressClickRef: RefObject<boolean>;
   onSamplesDragged?: (sampleIds: number[]) => void;
   colorContext?: ColorContext;
+  layoutMode?: LayoutMode;
 }
 
 export function ForceGraphView({
@@ -46,6 +55,7 @@ export function ForceGraphView({
   suppressClickRef,
   onSamplesDragged,
   colorContext,
+  layoutMode = "force",
 }: Props) {
   const ref = useRef<ForceGraphMethods<GraphNode, object> | undefined>(undefined);
   const labelsRef = useRef<THREE.Group | null>(null);
@@ -67,6 +77,11 @@ export function ForceGraphView({
     () => computeEdgeRadius(graphData.links.length, graphData.nodes.length),
     [graphData],
   );
+
+  const isSimilarityLink = useCallback((link: object) => {
+    const l = link as GraphLink;
+    return l.reasons?.includes("similarity") ?? false;
+  }, []);
 
   const makeNode = useCallback(
     (node: object) => {
@@ -193,9 +208,17 @@ export function ForceGraphView({
       graphData={graphData}
       backgroundColor="#0a0a12"
       showNavInfo={false}
-      linkColor={() => "rgba(255,255,255,0.12)"}
-      linkOpacity={0.3}
-      linkWidth={edgeRadius}
+      linkColor={(link) => {
+        if (isSimilarityLink(link)) return "#ffe9a8";
+        return layoutMode === "projection"
+          ? "rgba(255,255,255,0.06)"
+          : "rgba(255,255,255,0.12)";
+      }}
+      linkOpacity={0.35}
+      linkWidth={(link) => (isSimilarityLink(link) ? edgeRadius * 2.5 : edgeRadius)}
+      linkDirectionalParticles={(link) => (isSimilarityLink(link) ? 5 : 0)}
+      linkDirectionalParticleWidth={(link) => (isSimilarityLink(link) ? 2.5 : 0)}
+      linkDirectionalParticleColor={() => "#fff6cc"}
       d3AlphaDecay={0.025}
       d3VelocityDecay={0.35}
       warmupTicks={300}

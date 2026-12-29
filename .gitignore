@@ -10,6 +10,7 @@ build/
 
 # Temporary
 tmp/
+nonsplice_samples_test/
 
 # Node
 node_modules/

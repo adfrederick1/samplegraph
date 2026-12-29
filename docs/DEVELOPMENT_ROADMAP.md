@@ -329,3 +329,10 @@ stack is the production distribution target.
 - Workflow: Python trains model -> exports ONNX -> Rust binary consumes at runtime
 - Training scripts and notebooks live in a `training/` directory, not shipped
   in the distributed binary
+
+### 7.8 Classifier Improvements
+- Current classifier heads for genre show 
+  - some combination of Jazz/Hyperpop/EDM for the genre (do we go for subgenre classifications?)
+  - Generally good intstrument predictions except for open hihats, risers, 
+  - The character is almost always "retro", not sure what we really need from this classifier - maybe we cut it or make a misc-tags classifier with some of the descriptors like 'wet', 'retro', 'dry', 'botanica', etc.
+- 

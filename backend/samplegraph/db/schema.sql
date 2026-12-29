@@ -72,12 +72,16 @@ CREATE TABLE IF NOT EXISTS embedding_models (
     id TEXT PRIMARY KEY,
     model_name TEXT NOT NULL,
     embedding_dim INTEGER NOT NULL,
+    pca_explained_variance TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE TABLE IF NOT EXISTS sample_embeddings (
     sample_id INTEGER NOT NULL REFERENCES samples(id) ON DELETE CASCADE,
     model_id TEXT NOT NULL REFERENCES embedding_models(id),
     vector BLOB NOT NULL,
+    pca_x REAL,
+    pca_y REAL,
+    pca_z REAL,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     PRIMARY KEY (sample_id, model_id)
 );

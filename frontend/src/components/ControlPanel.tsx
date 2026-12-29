@@ -1,7 +1,14 @@
 import { PresetSelector } from "./PresetSelector";
 import { buildLegend } from "../lib/palette";
 import { EDGE_TYPES } from "../lib/constants";
-import type { ColorBy, ColorContext, EdgeType, GraphNode, GraphPresetConfig } from "../types";
+import type {
+  ColorBy,
+  ColorContext,
+  EdgeType,
+  GraphNode,
+  GraphPresetConfig,
+  LayoutMode,
+} from "../types";
 
 interface Props {
   colorBy: ColorBy;
@@ -13,6 +20,8 @@ interface Props {
   presetConfig: GraphPresetConfig;
   onApplyPreset: (config: GraphPresetConfig) => void;
   colorContext?: ColorContext;
+  layoutMode: LayoutMode;
+  onLayoutMode: (mode: LayoutMode) => void;
 }
 
 export function ControlPanel({
@@ -25,6 +34,8 @@ export function ControlPanel({
   presetConfig,
   onApplyPreset,
   colorContext,
+  layoutMode,
+  onLayoutMode,
 }: Props) {
   const legend = buildLegend(nodes, colorBy, colorContext);
 
@@ -44,6 +55,25 @@ export function ControlPanel({
             <option value="instrument">Instrument</option>
           </select>
         </label>
+      </section>
+      <section>
+        <h3>Layout</h3>
+        <div className="btn-row">
+          <button
+            type="button"
+            className={layoutMode === "force" ? "active" : ""}
+            onClick={() => onLayoutMode("force")}
+          >
+            Tag Connections
+          </button>
+          <button
+            type="button"
+            className={layoutMode === "projection" ? "active" : ""}
+            onClick={() => onLayoutMode("projection")}
+          >
+            Sonic Similarity
+          </button>
+        </div>
       </section>
       <section>
         <h3>Edges Show</h3>
