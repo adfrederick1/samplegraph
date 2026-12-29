@@ -97,6 +97,17 @@ class SpliceReader:
         conn.execute("PRAGMA query_only = ON")
         return conn
 
+    def count_samples(self) -> int:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT COUNT(*) AS c
+                FROM samples s
+                WHERE s.local_path IS NOT NULL AND s.local_path != ''
+                """
+            ).fetchone()
+        return int(row["c"]) if row is not None else 0
+
     def get_all_samples(self) -> list[SpliceSampleRecord]:
         with self._connect() as conn:
             rows = conn.execute(self.QUERY).fetchall()

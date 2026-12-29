@@ -68,11 +68,10 @@ export function useDragToDAW({ selectedIds, nodes, suppressClickRef, onSamplesDr
       pinNodeToOrigin(node, sessionRef.current);
 
       if (!sessionRef.current.nativeDragFired) {
-        sessionRef.current.nativeDragFired = true;
-        suppressClickRef.current = true;
-
         const paths = pathsForDrag(node, selectedRef.current, nodesByIdRef.current);
         if (paths.length > 0) {
+          sessionRef.current.nativeDragFired = true;
+          suppressClickRef.current = true;
           window.samplegraph.startDrag(paths);
           if (onSamplesDragged) {
             const ids =

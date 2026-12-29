@@ -6,6 +6,7 @@ from pathlib import Path
 
 from samplegraph.db.connection import DbConnection
 from samplegraph.db.embeddings import EmbeddingRepository
+from samplegraph.db.metadata import AppMetadataRepository
 from samplegraph.db.presets import PresetRepository
 from samplegraph.db.samples import SampleRepository, SampleRow
 from samplegraph.db.sessions import SessionRepository
@@ -16,6 +17,7 @@ _SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 
 class Database(
     DbConnection,
+    AppMetadataRepository,
     SampleRepository,
     TagRepository,
     SessionRepository,

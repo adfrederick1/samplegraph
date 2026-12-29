@@ -86,3 +86,7 @@ CREATE TABLE IF NOT EXISTS sample_embeddings (
     PRIMARY KEY (sample_id, model_id)
 );
 CREATE INDEX IF NOT EXISTS idx_sample_embeddings_model ON sample_embeddings(model_id);
+CREATE TABLE IF NOT EXISTS app_metadata (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);

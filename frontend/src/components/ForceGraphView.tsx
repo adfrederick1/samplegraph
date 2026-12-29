@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import ForceGraph3D, { type ForceGraphMethods } from "react-force-graph-3d";
 import * as THREE from "three";
 
+import { PerfOverlay } from "./PerfOverlay";
 import { useDragToDAW } from "../hooks/useDragToDAW";
+import { usePerfStats } from "../hooks/usePerfStats";
 import { computeEdgeRadius, nodeColor } from "../lib/palette";
 import type {
   ClusterLabel,
@@ -14,19 +16,44 @@ import type {
   LayoutMode,
 } from "../types";
 
-const sphereGeoSmall = new THREE.SphereGeometry(2, 20, 14);
-const sphereGeoBig = new THREE.SphereGeometry(3.5, 20, 14);
+const sphereGeoSmall = new THREE.SphereGeometry(2, 16, 12);
+const sphereGeoBig = new THREE.SphereGeometry(3.5, 16, 12);
 
-function applyNodeHighlight(mesh: THREE.Mesh, playing: boolean, selected: boolean): void {
-  if (playing) {
-    mesh.scale.setScalar(1.4);
-    (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.7;
-  } else if (selected) {
-    mesh.scale.setScalar(1.15);
-    (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.55;
+const materialCache = new Map<string, THREE.MeshStandardMaterial>();
+
+function getSharedMaterial(hex: string): THREE.MeshStandardMaterial {
+  let mat = materialCache.get(hex);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({
+      color: hex,
+      emissive: hex,
+      emissiveIntensity: 0.35,
+      roughness: 0.4,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0.92,
+    });
+    materialCache.set(hex, mat);
+  }
+  return mat;
+}
+
+function applyNodeHighlight(
+  mesh: THREE.Mesh,
+  playing: boolean,
+  selected: boolean,
+  baseHex: string,
+): void {
+  if (playing || selected) {
+    if (materialCache.get(baseHex) === mesh.material) {
+      mesh.material = (mesh.material as THREE.MeshStandardMaterial).clone();
+    }
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    mesh.scale.setScalar(playing ? 1.4 : 1.15);
+    mat.emissiveIntensity = playing ? 0.7 : 0.55;
   } else {
     mesh.scale.setScalar(1);
-    (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.35;
+    mesh.material = getSharedMaterial(baseHex);
   }
 }
 
@@ -35,6 +62,7 @@ interface Props {
   colorBy: ColorBy;
   onHover: (node: GraphNode | null) => void;
   onNodeClick: (node: GraphNode, event: MouseEvent) => void;
+  onBackgroundClick?: (event: MouseEvent) => void;
   playingId: number | null;
   clusterLabels: ClusterLabel[];
   selectedIds: Set<number>;
@@ -49,6 +77,7 @@ export function ForceGraphView({
   colorBy,
   onHover,
   onNodeClick,
+  onBackgroundClick,
   playingId,
   clusterLabels,
   selectedIds,
@@ -59,11 +88,17 @@ export function ForceGraphView({
 }: Props) {
   const ref = useRef<ForceGraphMethods<GraphNode, object> | undefined>(undefined);
   const labelsRef = useRef<THREE.Group | null>(null);
-  const meshMap = useRef<Map<number, THREE.Mesh>>(new Map());
+  const meshMap = useRef<Map<number, { mesh: THREE.Mesh; hex: string }>>(new Map());
 
   const selectedKey = useMemo(
     () => [...selectedIds].sort((a, b) => a - b).join(","),
     [selectedIds],
+  );
+
+  const { stats, onEngineTick, onEngineStop } = usePerfStats(
+    ref,
+    graphData.nodes.length,
+    graphData.links.length,
   );
 
   const { onNodeDrag, onNodeDragEnd } = useDragToDAW({
@@ -83,30 +118,80 @@ export function ForceGraphView({
     return l.reasons?.includes("similarity") ?? false;
   }, []);
 
+  const linkColorFn = useCallback(
+    (link: object) => {
+      if (isSimilarityLink(link)) return "#ffe9a8";
+      return "rgba(255,255,255,0.12)";
+    },
+    [isSimilarityLink],
+  );
+
+  const linkWidthFn = useCallback(
+    (link: object) => {
+      const l = link as GraphLink;
+      return (l.reasons?.includes("similarity") ? edgeRadius * 2.5 : edgeRadius);
+    },
+    [edgeRadius],
+  );
+
+  const linkParticlesFn = useCallback(
+    (link: object) => (isSimilarityLink(link) ? 5 : 0),
+    [isSimilarityLink],
+  );
+
+  const linkParticleWidthFn = useCallback(
+    (link: object) => (isSimilarityLink(link) ? 2.5 : 0),
+    [isSimilarityLink],
+  );
+
+  const linkParticleColorFn = useCallback(() => "#fff6cc", []);
+
+  const onNodeHoverFn = useCallback(
+    (node: object | null) => onHover((node as GraphNode | null) ?? null),
+    [onHover],
+  );
+
+  const onNodeClickFn = useCallback(
+    (node: object, event: MouseEvent) => onNodeClick(node as GraphNode, event),
+    [onNodeClick],
+  );
+
+  const onBackgroundClickFn = useCallback(
+    (event: MouseEvent) => onBackgroundClick?.(event),
+    [onBackgroundClick],
+  );
+
+  const onNodeDragFn = useCallback(
+    (node: object) => onNodeDrag(node),
+    [onNodeDrag],
+  );
+
+  const onNodeDragEndFn = useCallback(
+    (node: object) => onNodeDragEnd(node),
+    [onNodeDragEnd],
+  );
+
   const makeNode = useCallback(
     (node: object) => {
       const n = node as GraphNode;
       const color = nodeColor(n, colorBy, colorContext);
       const geo = n.type === "loop" ? sphereGeoBig : sphereGeoSmall;
-      const mat = new THREE.MeshStandardMaterial({
-        color,
-        emissive: color,
-        emissiveIntensity: 0.35,
-        roughness: 0.4,
-        metalness: 0.05,
-        transparent: true,
-        opacity: 0.92,
-      });
+      const mat = getSharedMaterial(color);
       const mesh = new THREE.Mesh(geo, mat);
-      meshMap.current.set(n.id, mesh);
+      meshMap.current.set(n.id, { mesh, hex: color });
       return mesh;
     },
     [colorBy, colorContext],
   );
 
   useEffect(() => {
-    for (const [id, mesh] of meshMap.current) {
-      applyNodeHighlight(mesh, id === playingId, selectedIds.has(id));
+    for (const [id, entry] of meshMap.current) {
+      applyNodeHighlight(
+        entry.mesh,
+        id === playingId,
+        selectedIds.has(id),
+        entry.hex,
+      );
     }
   }, [playingId, selectedKey, selectedIds]);
 
@@ -142,6 +227,8 @@ export function ForceGraphView({
 
     if (clusterLabels.length === 0) return;
 
+    const nodeById = new Map(graphData.nodes.map((nd) => [nd.id, nd]));
+
     const timer = setTimeout(() => {
       const group = new THREE.Group();
       group.name = "sg-cluster-labels";
@@ -152,7 +239,7 @@ export function ForceGraphView({
           cz = 0,
           count = 0;
         for (const nodeId of cl.nodeIds) {
-          const n = graphData.nodes.find((nd) => nd.id === nodeId) as
+          const n = nodeById.get(nodeId) as
             | (GraphNode & { x?: number; y?: number; z?: number })
             | undefined;
           if (n && n.x !== undefined) {
@@ -200,36 +287,47 @@ export function ForceGraphView({
     return () => clearTimeout(timer);
   }, [clusterLabels, graphData.nodes]);
 
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    (window as Window & { __SAMPLEGRAPH_GRAPH__?: () => typeof ref.current }).__SAMPLEGRAPH_GRAPH__ =
+      () => ref.current;
+    return () => {
+      delete (window as Window & { __SAMPLEGRAPH_GRAPH__?: () => typeof ref.current })
+        .__SAMPLEGRAPH_GRAPH__;
+    };
+  }, []);
+
   return (
-    <ForceGraph3D
-      ref={ref}
-      width={typeof window !== "undefined" ? window.innerWidth : 1400}
-      height={typeof window !== "undefined" ? window.innerHeight : 900}
-      graphData={graphData}
-      backgroundColor="#0a0a12"
-      showNavInfo={false}
-      linkColor={(link) => {
-        if (isSimilarityLink(link)) return "#ffe9a8";
-        return layoutMode === "projection"
-          ? "rgba(255,255,255,0.06)"
-          : "rgba(255,255,255,0.12)";
-      }}
-      linkOpacity={0.35}
-      linkWidth={(link) => (isSimilarityLink(link) ? edgeRadius * 2.5 : edgeRadius)}
-      linkDirectionalParticles={(link) => (isSimilarityLink(link) ? 5 : 0)}
-      linkDirectionalParticleWidth={(link) => (isSimilarityLink(link) ? 2.5 : 0)}
-      linkDirectionalParticleColor={() => "#fff6cc"}
-      d3AlphaDecay={0.025}
-      d3VelocityDecay={0.35}
-      warmupTicks={300}
-      cooldownTicks={0}
-      cooldownTime={0}
-      enableNodeDrag={true}
-      onNodeDrag={(node) => onNodeDrag(node)}
-      onNodeDragEnd={(node) => onNodeDragEnd(node)}
-      onNodeHover={(node) => onHover((node as GraphNode | null) ?? null)}
-      onNodeClick={(node, event) => onNodeClick(node as GraphNode, event)}
-      nodeThreeObject={makeNode}
-    />
+    <>
+      <ForceGraph3D
+        ref={ref}
+        width={typeof window !== "undefined" ? window.innerWidth : 1400}
+        height={typeof window !== "undefined" ? window.innerHeight : 900}
+        graphData={graphData}
+        backgroundColor="#0a0a12"
+        showNavInfo={false}
+        linkColor={linkColorFn}
+        linkOpacity={0.35}
+        linkWidth={linkWidthFn}
+        linkDirectionalParticles={linkParticlesFn}
+        linkDirectionalParticleWidth={linkParticleWidthFn}
+        linkDirectionalParticleColor={linkParticleColorFn}
+        d3AlphaDecay={0.03}
+        d3VelocityDecay={0.35}
+        warmupTicks={layoutMode === "force" ? 90 : 0}
+        cooldownTicks={0}
+        cooldownTime={0}
+        onEngineTick={onEngineTick}
+        onEngineStop={onEngineStop}
+        enableNodeDrag={true}
+        onNodeDrag={onNodeDragFn}
+        onNodeDragEnd={onNodeDragEndFn}
+        onNodeHover={onNodeHoverFn}
+        onNodeClick={onNodeClickFn}
+        onBackgroundClick={onBackgroundClick ? onBackgroundClickFn : undefined}
+        nodeThreeObject={makeNode}
+      />
+      <PerfOverlay stats={stats} />
+    </>
   );
 }

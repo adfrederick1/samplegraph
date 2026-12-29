@@ -16,7 +16,9 @@ async def lifespan(app: FastAPI):
     db = Database(SAMPLEGRAPH_DB_PATH)
     db.create_tables()
     app.state.db = db
-    IngestService(db).sync_from_splice()
+    ingest = IngestService(db)
+    if ingest.needs_sync():
+        ingest.sync_from_splice()
     yield
 
 

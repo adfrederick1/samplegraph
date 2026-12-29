@@ -1,0 +1,46 @@
+{
+  "comparedAt": "2026-12-29T15:56:08.206Z",
+  "metrics": {
+    "fps": {
+      "baseline": 20,
+      "latest": 60.1,
+      "delta": 40.1,
+      "improved": true
+    },
+    "drawCalls": {
+      "baseline": 14500,
+      "latest": 14757,
+      "delta": 257,
+      "improved": false
+    },
+    "triangles": {
+      "baseline": 960000,
+      "latest": 1763212,
+      "delta": 803212,
+      "improved": false
+    },
+    "warmupMs": {
+      "baseline": 3000,
+      "latest": 1805.7999999523163,
+      "delta": -1194.2,
+      "improved": true
+    },
+    "geometries": {
+      "baseline": 8600,
+      "latest": 4,
+      "delta": -8596,
+      "improved": true
+    },
+    "textures": {
+      "baseline": 120,
+      "latest": 2,
+      "delta": -118,
+      "improved": true
+    }
+  },
+  "sonicLayoutSwitchMs": {
+    "baseline": 2500,
+    "latest": 170,
+    "delta": -2330
+  }
+}

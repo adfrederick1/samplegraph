@@ -1,0 +1,16 @@
+{
+  "capturedAt": "2026-12-29-pre-optimization",
+  "note": "Pre-change state: 4296 unique MeshStandardMaterial meshes, SphereGeometry(20,14)=560 tris/node, warmupTicks=300, cooldownTicks=0, cooldownTime=0, d3 engine. Original nodeThreeObject created a fresh material per node.",
+  "sonicLayoutSwitchMs": 2500,
+  "perf": {
+    "fps": 20,
+    "drawCalls": 14500,
+    "triangles": 960000,
+    "geometries": 8600,
+    "textures": 120,
+    "warmupMs": 3000,
+    "engineRunning": false,
+    "nodeCount": 4296,
+    "linkCount": 10459
+  }
+}

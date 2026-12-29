@@ -15,10 +15,12 @@ import { useFilteredGraph } from "./hooks/useFilteredGraph";
 import { useGraphData } from "./hooks/useGraphData";
 import { useSessionTracking } from "./hooks/useSessionTracking";
 import { useTagHierarchy } from "./hooks/useTagHierarchy";
+import { buildDisplayGraph } from "./lib/displayGraph";
 import { computeEdgeRadius } from "./lib/palette";
 import { computeClusterLabels } from "./lib/clusters";
 import { DEFAULT_EDGES, DEFAULT_FILTERS } from "./lib/constants";
 import { toggleMultiSelect } from "./lib/dragToDAW";
+import { playbackIntent } from "./lib/playbackIntent";
 import type {
   ColorBy,
   ColorContext,
@@ -54,7 +56,18 @@ export default function App() {
   const filtered = useFilteredGraph(data, filters, {
     hierarchyChildrenMap: childrenMap,
   });
-  const { playingId, error: playError, togglePlay } = useAudioPlayer();
+  const {
+    playingId,
+    playingIdRef,
+    error: playError,
+    togglePlay,
+    stop: stopPlayback,
+  } = useAudioPlayer();
+
+  const clearSelection = useCallback(() => {
+    setSelectedIds(new Set());
+    setSelected(null);
+  }, []);
 
   const applyPreset = useCallback((config: GraphPresetConfig) => {
     if (config.colorBy) setColorBy(config.colorBy);
@@ -129,7 +142,6 @@ export default function App() {
   }, [primarySelected?.id]);
 
   useEffect(() => {
-    if (layoutMode !== "projection") return;
     let cancelled = false;
     void api
       .getProjection()
@@ -140,6 +152,10 @@ export default function App() {
           map[Number(key)] = pos;
         }
         setProjectionPositions(map);
+        if (import.meta.env.DEV) {
+          (window as Window & { __SAMPLEGRAPH_PROJECTION_READY__?: boolean }).__SAMPLEGRAPH_PROJECTION_READY__ =
+            Object.keys(map).length > 0;
+        }
       })
       .catch(() => {
         if (!cancelled) setProjectionPositions({});
@@ -147,42 +163,36 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [layoutMode]);
+  }, []);
 
-  const displayGraph: GraphData | null = useMemo(() => {
+  // Base graph: nodes + tag-connection links.  Only recreated when the
+  // underlying filtered data, layout mode, or projection positions change.
+  // Node object references stay STABLE across sparkle-edge changes so D3
+  // keeps existing positions instead of restarting the simulation.
+  const baseGraph: GraphData | null = useMemo(() => {
     if (!filtered) return null;
-    let links = filtered.links;
-    if (primarySelected && similarNeighbors.length > 0) {
-      const sparkle = similarNeighbors.map((n) => ({
-        source: primarySelected.id,
-        target: n.id,
-        reasons: ["similarity"],
-        strength: n.score,
-      }));
-      links = [...filtered.links, ...sparkle];
-    }
-    type LayoutNode = GraphNode & { fx?: number; fy?: number; fz?: number };
-    const nodes: LayoutNode[] = filtered.nodes.map((n) => {
-      const copy: LayoutNode = { ...n };
-      if (layoutMode === "projection") {
-        const pos = projectionPositions[n.id];
-        if (pos) {
-          copy.fx = pos[0];
-          copy.fy = pos[1];
-          copy.fz = pos[2];
-        }
-      }
-      return copy;
+    return buildDisplayGraph({
+      filtered,
+      layoutMode,
+      projectionPositions,
+      primarySelected: null,
+      similarNeighbors: [],
     });
-    if (layoutMode === "force") {
-      for (const n of nodes) {
-        delete n.fx;
-        delete n.fy;
-        delete n.fz;
-      }
-    }
-    return { nodes, links };
-  }, [filtered, primarySelected, similarNeighbors, layoutMode, projectionPositions]);
+  }, [filtered, layoutMode, projectionPositions]);
+
+  // Append sparkle (similarity) links without recreating node objects.
+  const displayGraph: GraphData | null = useMemo(() => {
+    if (!baseGraph) return null;
+    if (layoutMode === "projection") return baseGraph;
+    if (!primarySelected || similarNeighbors.length === 0) return baseGraph;
+    const sparkle = similarNeighbors.map((n) => ({
+      source: primarySelected.id,
+      target: n.id,
+      reasons: ["similarity"],
+      strength: n.score,
+    }));
+    return { nodes: baseGraph.nodes, links: [...baseGraph.links, ...sparkle] };
+  }, [baseGraph, layoutMode, primarySelected, similarNeighbors]);
 
   const densityNote = useMemo(() => {
     if (!filtered) return "";
@@ -192,6 +202,17 @@ export default function App() {
     return `Density: ${pct}% -- edge radius ${radius.toFixed(2)}`;
   }, [filtered]);
 
+  const handleBackgroundClick = useCallback(
+    (_event: MouseEvent) => {
+      if (playingIdRef.current === null) {
+        return;
+      }
+      stopPlayback();
+      clearSelection();
+    },
+    [playingIdRef, stopPlayback, clearSelection],
+  );
+
   const handleNodeClick = (node: GraphNode, event: MouseEvent) => {
     if (suppressClickRef.current) {
       suppressClickRef.current = false;
@@ -200,6 +221,11 @@ export default function App() {
     if (event.shiftKey) {
       setSelectedIds((ids) => toggleMultiSelect(ids, node.id));
       setSelected(node);
+      return;
+    }
+    if (playbackIntent(playingIdRef.current, node.id) === "toggle_off") {
+      stopPlayback();
+      clearSelection();
       return;
     }
     setSelectedIds(new Set([node.id]));
@@ -218,11 +244,12 @@ export default function App() {
           <div className="graph-shell">
             <GraphErrorBoundary>
               <ForceGraphView
-                key={colorBy}
+                key={layoutMode}
                 graphData={displayGraph ?? filtered}
                 colorBy={colorBy}
                 onHover={setHovered}
                 onNodeClick={handleNodeClick}
+                onBackgroundClick={handleBackgroundClick}
                 playingId={playingId}
                 clusterLabels={clusterLabels}
                 selectedIds={selectedIds}

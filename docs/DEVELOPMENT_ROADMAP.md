@@ -272,6 +272,10 @@ foundation from Phases 1-4.
 - Conflict resolution for concurrent edits
 
 
+### 6.11 Audio File Expansion
+- Play more kinds of audio files, like .aif files
+
+
 ## Phase 7: Compiled Binary Distribution (Future)
 
 The long-term goal is to migrate from Electron + Python sidecar to a single
@@ -323,14 +327,30 @@ stack is the production distribution target.
 - No Python runtime dependency for end users
 - Target: macOS universal binary (Apple Silicon + Intel), Windows x86_64
 
-### 7.7 Python Retained for Training
+### 7.7 State Management in Rust
+- There are many errors in the state management regarding:
+  - Edge/Node location and management when switching geometries between force and embedding
+  - Current selection of the nodes (attempting to fix in js has not proven successful)
+- The proposed fix is to move all of the state management to the rust backend and have the UI only for:
+  - Rendering the graph (showing the chart, sending filter preferences, re-orienting with click-drag on blank area)
+  - Sending signals to the backend to play sounds
+  - DragToDaw
+- This means that rust (and db) will manage the state of:
+  - Filter preferences
+  - color/edge configs
+  - presets
+  - embeddings
+  - tag inference (not state but still backend)
+
+### 7.X (Note) Python Retained for Training
 - Python environment remains for fine-tuning CLAP, training classifier heads,
   UMAP experimentation, and architecture research
 - Workflow: Python trains model -> exports ONNX -> Rust binary consumes at runtime
 - Training scripts and notebooks live in a `training/` directory, not shipped
   in the distributed binary
 
-### 7.8 Classifier Improvements
+## Phase 8: Improved ML
+### 8.1 Classifier Improvements
 - Current classifier heads for genre show 
   - some combination of Jazz/Hyperpop/EDM for the genre (do we go for subgenre classifications?)
   - Generally good intstrument predictions except for open hihats, risers, 
