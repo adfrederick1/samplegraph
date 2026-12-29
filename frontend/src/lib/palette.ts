@@ -1,37 +1,12 @@
+import paletteShared from "../../../shared/palette.json";
+
 import type { ColorBy, ColorContext, GraphNode, HierarchyNodeRecord } from "../types";
 import { formatKeyFilterLabel, nodeKeyFilterId } from "./keyDisplay";
 
-/** OKLCH pastels L=0.9, golden-angle hue spacing */
-export const PASTEL = [
-  "#ffc1db",
-  "#b6f29f",
-  "#c9d9ff",
-  "#ffc68e",
-  "#83f5ed",
-  "#ffc0ff",
-  "#e8e28f",
-  "#90e8ff",
-  "#ffc2c1",
-  "#92f7be",
-  "#e3d1ff",
-  "#ffd17c",
-  "#82f1ff",
-  "#ffbced",
-  "#ceeb9d",
-  "#b2deff",
-  "#ffc7a9",
-  "#73f9dd",
-  "#f9c9ff",
-  "#fbdc78",
-  "#91ebff",
-  "#ffbbcf",
-] as const;
+/** OKLCH pastels from shared/palette.json */
+export const PASTEL = paletteShared.pastel;
 
-const INSTRUMENT_TAGS = new Set([
-  "drums", "snares", "synth", "percussion", "hats", "kicks", "claps",
-  "bass", "cymbals", "fills", "tops", "vocals", "fx", "keys", "guitar",
-  "pad", "melody", "chords", "808",
-]);
+const INSTRUMENT_TAGS = new Set(paletteShared.instrumentTags);
 
 const colorCache = new Map<string, string>();
 

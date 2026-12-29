@@ -39,9 +39,10 @@ samplegraph/
     INTEGRATIONS.md       -- External tools, MCPs, and libraries
     SETUP.md              -- Development environment setup
     RUNNING.md            -- How to run the application
-  frontend/               -- React + TypeScript (Electron renderer)
-  backend/                -- Python (FastAPI sidecar for audio analysis and ML)
-  electron/               -- Electron main process and preload
+  frontend/               -- React + TypeScript (Vite UI)
+  backend/                -- Rust + Tauri (app state, SQLite, audio)
+  ml/                     -- Python (embeddings, training, DB helpers)
+  shared/                 -- Cross-language defaults and palette
 ```
 
 ## Quick Start

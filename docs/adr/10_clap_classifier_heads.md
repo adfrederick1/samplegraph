@@ -20,7 +20,7 @@ Use **frozen CLAP** (512-dimensional, L2-normalized audio embeddings) stored in 
 
 Evaluation uses a **pack-stratified train/test split**: entire packs are held out for test except single-pack genres with 30+ samples, where we split within-pack 80/20 and record those packs in the split manifest. Training caps each pack to 200 samples per epoch to limit KSHMR/droplets dominance.
 
-CLAP weights are Apache 2.0; training code lives under `backend/samplegraph/ml/`; checkpoints under repo-root `models/heads/` (gitignored).
+CLAP weights are Apache 2.0; training code lives under `ml/samplegraph/ml/`; checkpoints under repo-root `models/heads/` (gitignored).
 
 ## Consequences
 

@@ -1,8 +1,10 @@
 import type { EdgeType, GraphFilters } from "../types";
 
-export const BPM_MIN = 0;
-export const BPM_MAX = 999;
+import { BPM_MAX, BPM_MIN } from "./repoDefaults";
 
+export { BPM_MIN, BPM_MAX };
+
+/** UI bootstrap only; authoritative defaults come from the Rust snapshot on load. */
 export const DEFAULT_EDGES: Record<EdgeType, boolean> = {
   genre: true,
   key: true,

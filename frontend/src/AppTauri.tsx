@@ -19,13 +19,11 @@ import type {
   EdgeType,
   GraphData,
   GraphFilters,
-  GraphLink,
   GraphNode,
   GraphPresetConfig,
   GraphSnapshot,
   HierarchyNodeRecord,
   LayoutMode,
-  SimilarNeighbor,
 } from "./types";
 
 function hierarchyChildrenMap(nodes: HierarchyNodeRecord[]): Map<string, string[]> {
@@ -61,18 +59,6 @@ function snapshotNodeForD3(n: GraphNode, forceMode: boolean): GraphNode {
   return base;
 }
 
-function sparkleLinks(
-  primaryId: number,
-  neighbors: SimilarNeighbor[],
-): GraphLink[] {
-  return neighbors.map((n) => ({
-    source: primaryId,
-    target: n.id,
-    reasons: ["similarity"],
-    strength: n.score,
-  }));
-}
-
 export default function AppTauri() {
   // --- Graph structure state (expensive, from Rust) ---
   const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
@@ -85,11 +71,12 @@ export default function AppTauri() {
   const [multiSelectedIds, setMultiSelectedIds] = useState<number[]>([]);
   const [playingId, setPlayingId] = useState<number | null>(null);
   const [playError, setPlayError] = useState<string | null>(null);
-  const [similarNeighbors, setSimilarNeighbors] = useState<SimilarNeighbor[]>([]);
   const [hovered, setHovered] = useState<GraphNode | null>(null);
 
   const [redrawCounter, setRedrawCounter] = useState(0);
   const suppressClickRef = useRef(false);
+  const clickSeqRef = useRef(0);
+  const playingIdRef = useRef<number | null>(null);
   const graphApiRef = useRef<ForceGraphMethods<GraphNode, object> | undefined>(undefined);
 
   // Stable graph data ref: persists D3 node positions across renders.
@@ -109,8 +96,8 @@ export default function AppTauri() {
     setSelectedId(s.selection.selectedId);
     setMultiSelectedIds(s.selection.selectedIds);
     setPlayingId(s.playingId);
+    playingIdRef.current = s.playingId;
     setPlayError(s.playError);
-    setSimilarNeighbors(s.similarNeighbors);
   }, []);
 
   /** Serialized command queue: latest-wins for structural ops. */
@@ -157,15 +144,22 @@ export default function AppTauri() {
 
   // --- Keyboard shortcuts ---
   const clearSelection = useCallback(() => {
-    if (playingId != null || selectedId != null) {
-      bridge.clickBackground().catch(() => {});
-    }
+    ++clickSeqRef.current;
+    bridge.clickBackground().catch(() => {});
     setSelectedId(null);
     setMultiSelectedIds([]);
-    setSimilarNeighbors([]);
     setPlayingId(null);
+    playingIdRef.current = null;
     setPlayError(null);
-  }, [playingId, selectedId]);
+    setHovered(null);
+    suppressClickRef.current = false;
+    // Force-recover orbit controls from any stuck state
+    const g = graphApiRef.current;
+    if (g) {
+      const controls = g.controls() as { enabled?: boolean } | undefined;
+      if (controls) controls.enabled = true;
+    }
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -247,16 +241,6 @@ export default function AppTauri() {
     return data;
   }, [snapshot]);
 
-  // --- Similarity sparkle links: overlay on top of stable graph ---
-  const displayGraphData: GraphData | null = useMemo(() => {
-    if (!graphData) return null;
-    if (selectedId == null || similarNeighbors.length === 0) return graphData;
-    const extra = sparkleLinks(selectedId, similarNeighbors);
-    return {
-      nodes: graphData.nodes,
-      links: [...graphData.links, ...extra],
-    };
-  }, [graphData, selectedId, similarNeighbors]);
 
   const colorContext: ColorContext = useMemo(() => {
     if (!snapshot) return {};
@@ -306,39 +290,40 @@ export default function AppTauri() {
           return [...prev, node.id];
         });
         setSelectedId(node.id);
-        // Tell Rust about shift-click (for session tracking etc.) but don't await
         bridge.shiftClickNode(node.id).catch(() => {});
         return;
       }
 
-      const wasPlaying = playingId === node.id;
+      const wasPlaying = playingIdRef.current === node.id;
       if (wasPlaying) {
-        // Toggle off
         setSelectedId(null);
         setMultiSelectedIds([]);
-        setSimilarNeighbors([]);
         setPlayingId(null);
+        playingIdRef.current = null;
         setPlayError(null);
+        setHovered(null);
         bridge.clickBackground().catch(() => {});
         return;
       }
 
       // Select + play
+      setHovered(null);
       setSelectedId(node.id);
       setMultiSelectedIds([node.id]);
-      setSimilarNeighbors([]);
       setPlayError(null);
 
-      // Fire-and-forget: audio + similar neighbors
+      const seq = ++clickSeqRef.current;
       bridge.clickNode(node.id).then((r) => {
+        if (clickSeqRef.current !== seq) return;
         setPlayingId(r.snapshot.playingId);
+        playingIdRef.current = r.snapshot.playingId;
         setPlayError(r.snapshot.playError);
-        setSimilarNeighbors(r.snapshot.similarNeighbors);
       }).catch((e) => {
+        if (clickSeqRef.current !== seq) return;
         setPlayError(e instanceof Error ? e.message : "playback error");
       });
     },
-    [playingId],
+    [],
   );
 
   // Track latest filters in a ref so rapid filter clicks accumulate correctly
@@ -383,7 +368,7 @@ export default function AppTauri() {
       </>
     );
   }
-  if (!snapshot || !displayGraphData || !presetConfig) {
+  if (!snapshot || !graphData || !presetConfig) {
     return (
       <>
         <div className="graph-status">No graph data</div>
@@ -407,11 +392,12 @@ export default function AppTauri() {
               <ForceGraphView
                 key={`${snapshot.layoutMode}-${snapshot.graphGeneration}-${redrawCounter}`}
                 graphGeneration={snapshot.graphGeneration}
-                graphData={displayGraphData}
+                graphData={graphData}
                 colorBy={snapshot.colorBy}
                 onHover={onHover}
                 onNodeClick={handleNodeClick}
                 onBackgroundClick={handleBackgroundClick}
+                onContextMenu={clearSelection}
                 playingId={playingId}
                 clusterLabels={snapshot.clusterLabels}
                 selectedIds={selectedIds}
@@ -447,13 +433,12 @@ export default function AppTauri() {
             }}
           />
           <FilterBar
-            data={displayGraphData}
+            data={graphData}
             filters={latestFilters ?? snapshot.filters}
             onChange={applyFilters}
             hierarchyNodes={snapshot.hierarchyNodes}
             hierarchyChildrenMap={hierarchyChildrenMap(snapshot.hierarchyNodes)}
             hierarchyError={null}
-            onHierarchyPlaced={bumpGraph}
             availableKeys={snapshot.availableKeys}
             availableTypes={snapshot.availableTypes}
           />
@@ -462,11 +447,7 @@ export default function AppTauri() {
             linkCount={snapshot.links.length}
             onRedraw={() => setRedrawCounter((c) => c + 1)}
           />
-          <InfoPanel
-            node={infoNode}
-            onTagsSaved={bumpGraph}
-            useBridge
-          />
+          <InfoPanel node={infoNode} onTagsSaved={bumpGraph} />
           <AudioPlayer
             node={selectedNode}
             playingId={playingId}

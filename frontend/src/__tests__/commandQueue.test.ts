@@ -40,6 +40,8 @@ function fakeSnapshot(gen: number, nodeCount = 10): GraphSnapshot {
     hierarchyNodes: [],
     playError: null,
     graphGeneration: gen,
+    availableKeys: [],
+    availableTypes: [],
   };
 }
 

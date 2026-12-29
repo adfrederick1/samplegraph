@@ -3,8 +3,8 @@
   "private": true,
   "scripts": {
     "tauri": "tauri",
-    "dev:tauri": "tauri dev --config src-tauri/tauri.conf.json",
-    "build:tauri": "tauri build --config src-tauri/tauri.conf.json",
+    "dev:tauri": "tauri dev --config backend/tauri.conf.json",
+    "build:tauri": "tauri build --config backend/tauri.conf.json",
     "sg": "node scripts/sg.mjs"
   },
   "devDependencies": {

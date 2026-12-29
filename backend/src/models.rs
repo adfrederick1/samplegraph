@@ -1,0 +1,192 @@
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphSnapshot {
+    pub nodes: Vec<SnapshotNode>,
+    pub links: Vec<SnapshotLink>,
+    pub cluster_labels: Vec<ClusterLabel>,
+    pub legend: Vec<LegendEntry>,
+    pub selection: SelectionState,
+    pub playing_id: Option<i64>,
+    pub layout_mode: String,
+    pub color_by: String,
+    pub active_edges: HashMap<String, bool>,
+    pub filters: GraphFilters,
+    pub density_note: String,
+    pub similar_neighbors: Vec<SimilarNeighbor>,
+    pub info_node: Option<SnapshotNode>,
+    pub hierarchy_nodes: Vec<HierarchyNodeRecord>,
+    pub play_error: Option<String>,
+    /// Monotonic counter that increments when graph structure changes.
+    /// Color/selection changes reuse the same generation.
+    pub graph_generation: u64,
+    /// All key filter IDs from the full (unfiltered) sample set.
+    pub available_keys: Vec<String>,
+    /// All sample types from the full (unfiltered) sample set.
+    pub available_types: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotNode {
+    pub id: i64,
+    pub name: String,
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_quality: Option<String>,
+    pub bpm: i64,
+    pub r#type: String,
+    pub genre: String,
+    pub pack: String,
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canonical_tags: Option<Vec<String>>,
+    pub path: String,
+    pub color: String,
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fx: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fy: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fz: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotLink {
+    pub source: i64,
+    pub target: i64,
+    pub reasons: Vec<String>,
+    pub strength: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClusterLabel {
+    pub id: i64,
+    pub label: String,
+    pub node_ids: Vec<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LegendEntry {
+    pub label: String,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelectionState {
+    pub selected_id: Option<i64>,
+    pub selected_ids: Vec<i64>,
+    pub hovered_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SimilarNeighbor {
+    pub id: i64,
+    pub score: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HierarchyNodeRecord {
+    pub id: String,
+    pub label: String,
+    pub parent_id: Option<String>,
+    pub dimension: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetadataFilter {
+    pub field: String,
+    pub mode: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphFilters {
+    pub search: String,
+    pub keys: Vec<String>,
+    pub types: Vec<String>,
+    pub bpm_min: i64,
+    pub bpm_max: i64,
+    pub custom: Vec<MetadataFilter>,
+    pub hierarchy_tag_ids: Vec<String>,
+    pub session_id: Option<i64>,
+}
+
+impl Default for GraphFilters {
+    fn default() -> Self {
+        Self {
+            search: String::new(),
+            keys: vec![],
+            types: vec![],
+            bpm_min: crate::config::bpm_min(),
+            bpm_max: crate::config::bpm_max(),
+            custom: vec![],
+            hierarchy_tag_ids: vec![],
+            session_id: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClickNodeResult {
+    pub snapshot: GraphSnapshot,
+    pub action: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GraphPreset {
+    pub id: i64,
+    pub name: String,
+    pub config: serde_json::Value,
+    pub is_default: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct SampleRow {
+    pub id: i64,
+    pub local_path: String,
+    pub filename: Option<String>,
+    pub audio_key: Option<String>,
+    pub key_quality: Option<String>,
+    pub bpm: Option<i64>,
+    pub sample_type: String,
+    pub pack_name: Option<String>,
+    pub pack_genre: Option<String>,
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ViewConfig {
+    pub color_by: String,
+    pub active_edges: HashMap<String, bool>,
+    pub layout_mode: String,
+    pub filters: GraphFilters,
+}
+
+impl ViewConfig {
+    pub fn default_edges() -> HashMap<String, bool> {
+        let mut m = HashMap::new();
+        m.insert("genre".into(), true);
+        m.insert("key".into(), true);
+        m.insert("bpm".into(), false);
+        m.insert("pack".into(), false);
+        m.insert("tag".into(), false);
+        m
+    }
+}
+
+#[allow(dead_code)]
+pub fn selection_set(ids: &[i64]) -> HashSet<i64> {
+    ids.iter().copied().collect()
+}

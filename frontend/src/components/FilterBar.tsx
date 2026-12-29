@@ -7,7 +7,6 @@ import {
 
 import { CollapsibleSection } from "./CollapsibleSection";
 import { HierarchicalFilter } from "./HierarchicalFilter";
-import { UnmappedTagReview } from "./UnmappedTagReview";
 import { toggleInArray } from "../lib/collections";
 import { formatKeyFilterLabel, nodeKeyFilterId } from "../lib/keyDisplay";
 import { BPM_MAX, BPM_MIN, DEFAULT_FILTERS } from "../lib/constants";
@@ -20,7 +19,6 @@ interface Props {
   hierarchyNodes: HierarchyNodeRecord[];
   hierarchyChildrenMap: Map<string, string[]>;
   hierarchyError?: string | null;
-  onHierarchyPlaced: () => void;
   /** All key filter IDs from the full unfiltered sample set. */
   availableKeys?: string[];
   /** All sample types from the full unfiltered sample set. */
@@ -34,7 +32,6 @@ export function FilterBar({
   hierarchyNodes,
   hierarchyChildrenMap,
   hierarchyError,
-  onHierarchyPlaced,
   availableKeys: availableKeysProp,
   availableTypes: availableTypesProp,
 }: Props) {
@@ -218,8 +215,6 @@ export function FilterBar({
               </div>
             </CollapsibleSection>
           </HierarchicalFilter>
-
-          <UnmappedTagReview hierarchyNodes={hierarchyNodes} onPlaced={onHierarchyPlaced} />
         </div>
       )}
     </div>

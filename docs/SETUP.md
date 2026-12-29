@@ -4,11 +4,13 @@ Development environment setup for SampleGraph.
 
 ## Prerequisites
 
-### System Requirements
+### System requirements
+
 - **macOS** 13.0+ (Apple Silicon or Intel) or **Windows** 10+
 - **Node.js** 20+ and npm
-- **uv** 0.5+ (Python package and project manager)
-- **Splice desktop app** installed with samples downloaded (optional but recommended)
+- **Rust** 1.77+ and Cargo (for Tauri)
+- **uv** 0.5+ (Python package manager for ML tooling)
+- **Splice desktop app** with samples downloaded (optional but recommended for metadata)
 
 ### Install uv
 
@@ -22,151 +24,76 @@ Or via Homebrew:
 brew install uv
 ```
 
-### Verify Prerequisites
+### Verify prerequisites
 
 ```bash
-node --version    # should be 20+
-npm --version     # should be 10+
-uv --version      # should be 0.5+
+node --version    # 20+
+npm --version     # 10+
+rustc --version   # 1.77+
+uv --version      # 0.5+
 ```
 
-You do not need a system Python installation. uv manages its own Python
-versions and virtual environments.
-
-## Clone and Install
+## Clone and install
 
 ```bash
 git clone <repo-url> samplegraph
 cd samplegraph
-```
-
-### Frontend (Electron + React)
-
-```bash
-cd frontend
 npm install
-cd ..
+cd frontend && npm install && cd ..
 ```
 
-### Backend (Python + FastAPI)
+### Python (ML pipeline and DB helpers)
 
 ```bash
-cd backend
+cd ml
 uv sync
 cd ..
 ```
 
-This creates a `.venv`, installs the pinned Python version, and resolves all
-dependencies from `pyproject.toml` and `uv.lock`. No manual venv creation
-or activation needed for most commands.
+For training and embedding:
 
-### Core Python Dependencies
-
-Defined in `backend/pyproject.toml`. Key packages:
-
-```
-fastapi
-uvicorn
-essentia
-librosa
-qdrant-client
-umap-learn
-numpy
-scipy
-scikit-learn
-pydantic
-ruff           # linting and formatting
-pytest         # testing
+```bash
+make install-ml
 ```
 
-For ML/embedding features (can be deferred to later phases):
+Dependencies are listed in [ml/pyproject.toml](../ml/pyproject.toml). Optional `ml` extra includes PyTorch, transformers, and scikit-learn.
 
-```
-torch
-transformers           # for CLAP model loading
-panns-inference        # for PANNs CNN14 embeddings
-```
-
-### Adding or Updating Dependencies
+### Rust (Tauri backend)
 
 ```bash
 cd backend
-
-# Add a new dependency
-uv add <package>
-
-# Add a dev dependency
-uv add --dev <package>
-
-# Update the lockfile after manual pyproject.toml edits
-uv lock
-
-# Upgrade a specific package
-uv lock --upgrade-package <package>
+cargo fetch
+cd ..
 ```
 
-Always commit both `pyproject.toml` and `uv.lock` together.
+## Splice integration
 
-## Splice Integration
+SampleGraph reads Splice `sounds.db` during ingest in the desktop app.
 
-SampleGraph reads your Splice metadata directly. No manual export needed.
+**macOS**: `~/Library/Application Support/com.splice.Splice/users/default/*/sounds.db`
 
-### Automatic Detection
+**Windows**: `%LOCALAPPDATA%\SpliceSettings\users\default\*\sounds.db`
 
-On first launch, SampleGraph searches for `sounds.db` at the default locations:
+Override with `SPLICE_SOUNDS_DB` or `SAMPLEGRAPH_SPLICE_DB`.
 
-- **macOS**: `~/Library/Application Support/com.splice.Splice/users/default/*/sounds.db`
-- **Windows**: `%LOCALAPPDATA%\SpliceSettings\users\default\*\sounds.db`
-
-### Manual Configuration
-
-If automatic detection fails, you can:
-
-1. Open Splice desktop app > Settings > Download logs
-2. Extract `sounds.db` from the downloaded zip
-3. Point SampleGraph to the extracted file in Settings
-
-### Splice Sample Files
-
-Samples are read in place from your Splice folder (default `~/Splice/sounds/packs/`).
-SampleGraph never moves or renames these files.
-
-## MCP Servers (for Cursor development)
-
-The project includes `.cursor/mcp.json` with pre-configured MCP servers.
-These are only used during development with Cursor, not at runtime.
-
-### Install MCP Dependencies
-
-The audiojs and SQLite MCPs use npx (auto-installed). The Qdrant MCP uses
-uvx (bundled with uv):
-
-```bash
-# Verify uvx is available (installed with uv)
-uvx --version
-```
-
-### Verify MCPs
-
-After opening the project in Cursor, the MCP servers should connect
-automatically. Check the MCP panel in Cursor settings to confirm they
-are running.
-
-## Environment Variables
-
-No environment variables are required for basic development. Optional:
+## Environment variables
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `SAMPLEGRAPH_SPLICE_DB` | auto-detected | Override path to Splice sounds.db |
-| `SAMPLEGRAPH_DATA_DIR` | `<repo>/data` (dev) or `~/Library/Application Support/SampleGraph` (release app) | Directory containing `samplegraph.db` |
-| `SAMPLEGRAPH_PORT` | `8742` | Legacy; unused by the Tauri desktop app |
+| `SAMPLEGRAPH_DATA_DIR` | `<repo>/data` (debug) or app support dir (release) | Directory for `samplegraph.db` |
+| `SAMPLEGRAPH_SPLICE_DB` | auto-detected | Path to Splice `sounds.db` |
+| `SAMPLEGRAPH_PORT` | `8742` (legacy) | Unused by Tauri; kept for old tooling |
+| `SAMPLEGRAPH_REPO` | current directory | Repo root for Rust path discovery |
+
+Shared ports and limits: [shared/defaults.json](../shared/defaults.json).
 
 ### Installed macOS app
-
-Release builds store the database at `~/Library/Application Support/SampleGraph/samplegraph.db`. After `make build`, copy your dev database once if you want the same graph in the installed app:
 
 ```bash
 mkdir -p ~/Library/Application\ Support/SampleGraph
 cp data/samplegraph.db ~/Library/Application\ Support/SampleGraph/
 ```
+
+## MCP servers (Cursor development)
+
+See `.cursor/mcp.json` for optional dev MCP servers. They are not required at runtime.

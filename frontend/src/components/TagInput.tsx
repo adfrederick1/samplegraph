@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { bridge } from "../lib/bridge";
-import { api } from "../lib/api";
-import { isTauri } from "../lib/tauri";
 import { ghostSuffix, topPrefixMatch } from "../lib/tagAutocomplete";
 
 
@@ -23,10 +21,10 @@ export function TagInput({ onAdd, existing }: Props) {
       return;
     }
     debounceRef.current = window.setTimeout(() => {
-      const load = isTauri()
-        ? bridge.tagAutocomplete(value, 8)
-        : api.tagAutocomplete(value, 8);
-      void load.then((list) => setSuggestions(list)).catch(() => setSuggestions([]));
+      void bridge
+        .tagAutocomplete(value, 8)
+        .then((list) => setSuggestions(list))
+        .catch(() => setSuggestions([]));
     }, 200);
     return () => {
       if (debounceRef.current) window.clearTimeout(debounceRef.current);

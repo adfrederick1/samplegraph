@@ -8,7 +8,6 @@ export interface DisplayGraphInput {
   layoutMode: LayoutMode;
   projectionPositions: Record<number, [number, number, number]>;
   primarySelected: GraphNode | null;
-  similarNeighbors: { id: number; score: number }[];
 }
 
 /**
@@ -26,8 +25,6 @@ export function buildDisplayGraph(input: DisplayGraphInput): GraphData {
     filtered,
     layoutMode,
     projectionPositions,
-    primarySelected,
-    similarNeighbors,
   } = input;
 
   if (layoutMode === "projection") {
@@ -38,16 +35,7 @@ export function buildDisplayGraph(input: DisplayGraphInput): GraphData {
     return { nodes, links: [] };
   }
 
-  let links = filtered.links.map(freshenLink);
-  if (primarySelected && similarNeighbors.length > 0) {
-    const sparkle = similarNeighbors.map((n) => ({
-      source: primarySelected.id,
-      target: n.id,
-      reasons: ["similarity"],
-      strength: n.score,
-    }));
-    links = [...links, ...sparkle];
-  }
+  const links = filtered.links.map(freshenLink);
   const nodes: LayoutNode[] = filtered.nodes.map((n) => ({ ...n }));
   return { nodes, links };
 }

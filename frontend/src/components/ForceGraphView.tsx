@@ -21,7 +21,6 @@ import type {
   ColorBy,
   ColorContext,
   GraphData,
-  GraphLink,
   GraphNode,
   LayoutMode,
 } from "../types";
@@ -73,6 +72,7 @@ interface Props {
   onHover: (node: GraphNode | null) => void;
   onNodeClick: (node: GraphNode, event: MouseEvent) => void;
   onBackgroundClick?: (event: MouseEvent) => void;
+  onContextMenu?: () => void;
   playingId: number | null;
   clusterLabels: ClusterLabel[];
   selectedIds: Set<number>;
@@ -94,6 +94,7 @@ export function ForceGraphView({
   onHover,
   onNodeClick,
   onBackgroundClick,
+  onContextMenu,
   playingId,
   clusterLabels,
   selectedIds,
@@ -103,7 +104,7 @@ export function ForceGraphView({
   colorContext,
   layoutMode = "force",
   precomputedLayout = false,
-  graphGeneration = 0,
+  graphGeneration: _graphGeneration = 0,
   onGraphReady,
 }: Props) {
   const ref = useRef<ForceGraphMethods<GraphNode, object> | undefined>(undefined);
@@ -135,38 +136,15 @@ export function ForceGraphView({
     [graphData],
   );
 
-  const isSimilarityLink = useCallback((link: object) => {
-    const l = link as GraphLink;
-    return l.reasons?.includes("similarity") ?? false;
-  }, []);
-
   const linkColorFn = useCallback(
-    (link: object) => {
-      if (isSimilarityLink(link)) return "#ffe9a8";
-      return "rgba(255,255,255,0.12)";
-    },
-    [isSimilarityLink],
+    () => "rgba(255,255,255,0.12)",
+    [],
   );
 
   const linkWidthFn = useCallback(
-    (link: object) => {
-      const l = link as GraphLink;
-      return (l.reasons?.includes("similarity") ? edgeRadius * 2.5 : edgeRadius);
-    },
+    () => edgeRadius,
     [edgeRadius],
   );
-
-  const linkParticlesFn = useCallback(
-    (link: object) => (isSimilarityLink(link) ? 5 : 0),
-    [isSimilarityLink],
-  );
-
-  const linkParticleWidthFn = useCallback(
-    (link: object) => (isSimilarityLink(link) ? 2.5 : 0),
-    [isSimilarityLink],
-  );
-
-  const linkParticleColorFn = useCallback(() => "#fff6cc", []);
 
   const onNodeHoverFn = useCallback(
     (node: object | null) => onHover((node as GraphNode | null) ?? null),
@@ -174,13 +152,34 @@ export function ForceGraphView({
   );
 
   const onNodeClickFn = useCallback(
-    (node: object, event: MouseEvent) => onNodeClick(node as GraphNode, event),
+    (node: object, event: MouseEvent) => {
+      onNodeClick(node as GraphNode, event);
+      // Force-recover orbit controls after click -- the library sometimes
+      // leaves DragControls in a bad state after a click-without-drag.
+      requestAnimationFrame(() => {
+        const g = ref.current;
+        if (!g) return;
+        const controls = g.controls() as { enabled?: boolean } | undefined;
+        if (controls && controls.enabled === false) {
+          controls.enabled = true;
+        }
+      });
+    },
     [onNodeClick],
   );
 
   const onBackgroundClickFn = useCallback(
-    (event: MouseEvent) => onBackgroundClick?.(event),
-    [onBackgroundClick],
+    (event: MouseEvent) => {
+      suppressClickRef.current = false;
+      const g = ref.current;
+      if (g) {
+        const controls = g.controls() as { enabled?: boolean } | undefined;
+        if (controls) controls.enabled = true;
+      }
+      onHover(null);
+      onBackgroundClick?.(event);
+    },
+    [onHover, onBackgroundClick, suppressClickRef],
   );
 
   const onNodeDragFn = useCallback(
@@ -189,7 +188,18 @@ export function ForceGraphView({
   );
 
   const onNodeDragEndFn = useCallback(
-    (node: object) => onNodeDragEnd(node),
+    (node: object) => {
+      onNodeDragEnd(node);
+      // Recover orbit controls after library drag-end
+      requestAnimationFrame(() => {
+        const g = ref.current;
+        if (!g) return;
+        const controls = g.controls() as { enabled?: boolean } | undefined;
+        if (controls && controls.enabled === false) {
+          controls.enabled = true;
+        }
+      });
+    },
     [onNodeDragEnd],
   );
 
@@ -238,8 +248,7 @@ export function ForceGraphView({
     }
   }, [playingId, selectedKey, selectedIds]);
 
-  // After the first render's warmup, disable warmup for subsequent data changes
-  // so sparkle-link updates don't freeze the main thread.
+  // After the first render's warmup, disable warmup for subsequent data changes.
   useEffect(() => {
     if (!didInitialWarmup.current && graphData.nodes.length > 0) {
       const timer = setTimeout(() => {
@@ -267,17 +276,8 @@ export function ForceGraphView({
   }, [graphData]);
 
   // Guard: re-enable orbit controls whenever they get stuck disabled.
-  //
-  // The 3d-force-graph library sets controls.enabled = false during a node
-  // drag (DragControls "dragstart") and re-enables on "dragend".  If the
-  // library rebuilds DragControls mid-drag (because graphData changed, e.g.
-  // sparkle links arrived), the old DragControls is disposed before "dragend"
-  // fires, leaving TrackballControls permanently stuck.
-  //
-  // We fix this in two ways:
-  //   1. Listen for pointerup on the canvas -- if controls are disabled when
-  //      no pointer is held, re-enable immediately.
-  //   2. On every graphData change, force re-enable.
+  // The library sets controls.enabled = false during a node drag and
+  // re-enables on dragend. If the cleanup doesn't fire, orbit gets stuck.
   useEffect(() => {
     const g = ref.current;
     if (!g) return;
@@ -298,10 +298,20 @@ export function ForceGraphView({
       }, SUPPRESS_CLICK_CLEAR_MS);
     };
 
+    // If the pointer moves and no buttons are held, force controls enabled.
+    // This catches edge cases where DragControls reconstruction leaves orbit
+    // disabled even though the user has released all pointers.
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.buttons === 0 && pointersDown === 0 && controls.enabled === false) {
+        controls.enabled = true;
+      }
+    };
+
     canvas.addEventListener("pointerdown", onPointerDown, true);
     canvas.addEventListener("pointerup", onPointerUp, true);
     canvas.addEventListener("pointercancel", onPointerUp, true);
     canvas.addEventListener("pointerleave", onPointerUp, true);
+    canvas.addEventListener("pointermove", onPointerMove, true);
 
     // Also force-enable on graphData change (this effect re-runs).
     if (controls.enabled === false) {
@@ -313,6 +323,7 @@ export function ForceGraphView({
       canvas.removeEventListener("pointerup", onPointerUp, true);
       canvas.removeEventListener("pointercancel", onPointerUp, true);
       canvas.removeEventListener("pointerleave", onPointerUp, true);
+      canvas.removeEventListener("pointermove", onPointerMove, true);
     };
   }, [graphData, suppressClickRef]);
 
@@ -504,6 +515,40 @@ export function ForceGraphView({
     return () => cancelAnimationFrame(id);
   }, [graphData, onGraphReady]);
 
+  // Right-click anywhere on the canvas clears selection
+  useEffect(() => {
+    const g = ref.current;
+    if (!g || !onContextMenu) return;
+    const canvas = g.renderer().domElement;
+    const handler = (e: MouseEvent) => {
+      e.preventDefault();
+      suppressClickRef.current = false;
+      const controls = g.controls() as { enabled?: boolean } | undefined;
+      if (controls) controls.enabled = true;
+      onHover(null);
+      onContextMenu();
+    };
+    canvas.addEventListener("contextmenu", handler);
+    return () => canvas.removeEventListener("contextmenu", handler);
+  }, [onContextMenu, onHover, suppressClickRef]);
+
+  // After any click that could cause state changes, force-recover controls
+  // on the next frame. This catches cases where the library's DragControls
+  // reconstruction leaves TrackballControls stuck disabled.
+  const prevPlayingRef = useRef(playingId);
+  useEffect(() => {
+    if (prevPlayingRef.current === playingId) return;
+    prevPlayingRef.current = playingId;
+    const g = ref.current;
+    if (!g) return;
+    requestAnimationFrame(() => {
+      const controls = g.controls() as { enabled?: boolean } | undefined;
+      if (controls && controls.enabled === false) {
+        controls.enabled = true;
+      }
+    });
+  }, [playingId]);
+
   return (
     <>
       <ForceGraph3D
@@ -513,12 +558,10 @@ export function ForceGraphView({
         graphData={graphData}
         backgroundColor="#0a0a12"
         showNavInfo={false}
+        nodeLabel=""
         linkColor={linkColorFn}
         linkOpacity={0.35}
         linkWidth={linkWidthFn}
-        linkDirectionalParticles={linkParticlesFn}
-        linkDirectionalParticleWidth={linkParticleWidthFn}
-        linkDirectionalParticleColor={linkParticleColorFn}
         d3AlphaDecay={precomputedLayout ? 1 : 0.03}
         d3VelocityDecay={precomputedLayout ? 1 : 0.35}
         warmupTicks={

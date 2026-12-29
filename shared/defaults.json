@@ -1,4 +1,8 @@
 {
+  "viteDevPort": 5173,
+  "cliDevPort": 9877,
   "sidecarPort": 8742,
-  "viteDevPort": 5173
+  "bpmMin": 0,
+  "bpmMax": 999,
+  "defaultModelId": "clap-htsat-unfused-v1"
 }

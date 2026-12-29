@@ -1,5 +1,4 @@
 ## Integration and Flow Bugs
-- Sometimes a selection is stuck and clicking anywhere restarts the sample of the selected node, no other non-control pane window action is takeable (clicking on other nodes, reorienting the view, clicking empty space to pause)
 - Switching the connections (moving from genre+key to key in my test case) creates the wrong d3 simulation
 
 ## Small Fries

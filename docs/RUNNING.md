@@ -2,35 +2,29 @@
 
 ## Development Mode
 
-### Start Everything (Recommended)
+### Start the desktop app (recommended)
 
 ```bash
 make dev
 ```
 
-This starts both the Python backend and Electron frontend in development mode
-with hot-reload.
+This runs the Tauri shell with the Vite frontend and hot-reload.
 
-### Start Components Individually
+### Start components individually
 
-**Backend** (Python sidecar):
-
-```bash
-cd backend
-uv run uvicorn samplegraph.main:app --reload --port 8742
-```
-
-The API will be available at `http://localhost:8742`. API docs at
-`http://localhost:8742/docs`.
-
-**Frontend** (Electron + React):
+**UI only** (browser message unless you use mock-tauri + sg-cli):
 
 ```bash
-cd frontend
-npm run dev
+cd frontend && npm run dev
 ```
 
-This starts the Vite dev server and Electron in development mode.
+**sg-cli** (dev HTTP API for validation scripts and `?mock-tauri=1`):
+
+```bash
+make dev-cli
+```
+
+Port and Vite settings live in [shared/defaults.json](../shared/defaults.json).
 
 ## Production Build
 
@@ -38,7 +32,7 @@ This starts the Vite dev server and Electron in development mode.
 make build
 ```
 
-This creates a distributable Electron app with the Python sidecar bundled.
+Produces a desktop bundle under `backend/target/release/bundle/`.
 
 ## Running Tests
 
@@ -46,73 +40,59 @@ This creates a distributable Electron app with the Python sidecar bundled.
 make test
 ```
 
-Runs both Python (pytest) and frontend (vitest) test suites.
+Runs Python tests in `ml/`, frontend Vitest, and Rust `cargo test`.
 
-### Backend Tests Only
+### Python only
 
 ```bash
-cd backend
-uv run pytest
+make test-ml-pkg
 ```
 
-### Frontend Tests Only
+### Frontend only
 
 ```bash
-cd frontend
-npm test
+make test-frontend
 ```
 
-## Common Development Tasks
-
-### Import Splice Library
-
-On first launch, SampleGraph detects your Splice installation and offers to
-import your library. You can also trigger this manually:
-
-1. Open SampleGraph
-2. Go to Settings > Splice Integration
-3. Click "Import Splice Library"
-4. Wait for analysis to complete (approximately 1 minute per 100 samples)
-
-### Re-analyze Samples
-
-If you want to regenerate embeddings or re-run audio analysis:
+### Rust only
 
 ```bash
-cd backend
-uv run python -m samplegraph.cli reanalyze --all
+make rust-test
 ```
 
-### Export Metadata
+## ML Workflow
 
-To export your SampleGraph metadata as JSON:
+Install optional ML dependencies, then embed / train / evaluate:
 
 ```bash
-cd backend
-uv run python -m samplegraph.cli export --format json --output samples.json
+make install-ml
+make embed
+make train
+make evaluate
+```
+
+## Integration validation
+
+Requires `make dev-cli` and `cd frontend && npm run dev` (or full `make dev`):
+
+```bash
+make validate-click
+make validate-filters
 ```
 
 ## Troubleshooting
 
-### Python sidecar won't start
-- Run `uv sync` in the `backend/` directory to ensure dependencies are installed
-- Verify `essentia` installed correctly: `uv run python -c "import essentia"`
-- On Apple Silicon, ensure uv is using a native ARM Python build:
-  `uv run python -c "import platform; print(platform.machine())"`
+### Tauri app won't start
 
-### Splice DB not found
-- Verify Splice desktop app is installed and you've downloaded at least one sample
-- Check the path manually:
-  `ls ~/Library/Application\ Support/com.splice.Splice/users/default/*/sounds.db`
-- Use `SAMPLEGRAPH_SPLICE_DB` env var to set the path explicitly
+- From repo root: `npm install`, then `cd frontend && npm install`
+- Run `cd backend && cargo build` to surface Rust compile errors
+
+### SampleGraph DB not found
+
+- Dev: `data/samplegraph.db` under the repo (see `SAMPLEGRAPH_DATA_DIR` in [SETUP.md](SETUP.md))
+- Release app: `~/Library/Application Support/SampleGraph/samplegraph.db` on macOS
 
 ### Drag-to-DAW not working
-- Ensure the DAW is running and has a track/timeline visible
-- Drag must originate from a graph node (not the sidebar list yet)
-- On macOS, Accessibility permissions may be required
 
-### Graph is slow with many samples
-- For 10k+ samples, the 3D instanced renderer should handle it -- verify
-  instanced meshes are enabled in Settings > Graph > Renderer
-- Reduce edge density by filtering to fewer relationship types
-- Use PCA projection mode instead of force-directed layout for faster rendering
+- Drag from a graph node in the desktop app
+- Ensure the target DAW accepts OS file drops

@@ -29,7 +29,6 @@ describe("buildDisplayGraph", () => {
       layoutMode: "projection",
       projectionPositions: { 1: [0, 0, 0], 2: [1, 0, 0] },
       primarySelected: node(1),
-      similarNeighbors: [{ id: 3, score: 0.9 }],
     });
     expect(result.links).toEqual([]);
     expect(result.nodes).toHaveLength(3);
@@ -44,27 +43,20 @@ describe("buildDisplayGraph", () => {
       layoutMode: "force",
       projectionPositions: {},
       primarySelected: null,
-      similarNeighbors: [],
     });
     expect(result.links).toHaveLength(1);
     expect(result.links[0].reasons).toEqual(["genre"]);
   });
 
-  it("appends sparkle links in force mode when a node is selected", () => {
+  it("does not add similarity links", () => {
     const result = buildDisplayGraph({
       filtered,
       layoutMode: "force",
       projectionPositions: {},
       primarySelected: node(1),
-      similarNeighbors: [
-        { id: 2, score: 0.8 },
-        { id: 3, score: 0.7 },
-      ],
     });
-    expect(result.links).toHaveLength(3);
-    const sparkle = result.links.filter((l) => l.reasons.includes("similarity"));
-    expect(sparkle).toHaveLength(2);
-    expect(sparkle[0]).toMatchObject({ source: 1, target: 2, strength: 0.8 });
+    expect(result.links).toHaveLength(1);
+    expect(result.links.every((l) => !l.reasons.includes("similarity"))).toBe(true);
   });
 
   it("restores numeric source/target even if D3 mutated them to objects", () => {
@@ -84,7 +76,6 @@ describe("buildDisplayGraph", () => {
       layoutMode: "force",
       projectionPositions: {},
       primarySelected: null,
-      similarNeighbors: [],
     });
     expect(typeof result.links[0].source).toBe("number");
     expect(typeof result.links[0].target).toBe("number");

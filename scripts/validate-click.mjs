@@ -9,11 +9,13 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { repoDefaults } from "./loadDefaults.mjs";
+
 const require = createRequire(import.meta.url);
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const puppeteer = require(join(root, "frontend/node_modules/puppeteer"));
 
-const SIDECAR = "http://127.0.0.1:9877";
+const SIDECAR = `http://127.0.0.1:${repoDefaults.cliDevPort}`;
 const DEV_URL = "http://localhost:5173/?mock-tauri=1";
 
 let passed = 0;

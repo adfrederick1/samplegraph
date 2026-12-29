@@ -8,6 +8,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
 
+import { repoDefaults } from "./loadDefaults.mjs";
+
 const require = createRequire(import.meta.url);
 const puppeteer = require(join(dirname(fileURLToPath(import.meta.url)), "../frontend/node_modules/puppeteer"));
 
@@ -18,7 +20,7 @@ const args = process.argv.slice(2);
 const cmd = args[0] ?? "snapshot";
 
 async function sidecarInvoke(cmdName, invokeArgs = {}) {
-  const res = await fetch("http://127.0.0.1:9877/api/invoke", {
+  const res = await fetch(`http://127.0.0.1:${repoDefaults.cliDevPort}/api/invoke`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ cmd: cmdName, args: invokeArgs }),
