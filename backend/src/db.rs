@@ -410,6 +410,144 @@ impl Database {
         Ok(conn.last_insert_rowid())
     }
 
+    pub fn store_pca_transform(&self, transform: &crate::models::PcaTransform) -> AppResult<()> {
+        let json = serde_json::to_string(transform).map_err(|e| AppError(e.to_string()))?;
+        self.set_app_metadata("pca_transform", &json)
+    }
+
+    pub fn get_pca_transform(&self) -> AppResult<Option<crate::models::PcaTransform>> {
+        let Some(json) = self.get_app_metadata("pca_transform")? else {
+            return Ok(None);
+        };
+        let parsed: crate::models::PcaTransform =
+            serde_json::from_str(&json).map_err(|e| AppError(e.to_string()))?;
+        Ok(Some(parsed))
+    }
+
+    pub fn ensure_model_registered(
+        &self,
+        model_id: &str,
+        model_name: &str,
+        dim: i64,
+    ) -> AppResult<()> {
+        let conn = self.connect()?;
+        conn.execute(
+            "INSERT INTO embedding_models (id, model_name, embedding_dim)
+             VALUES (?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET model_name = excluded.model_name,
+               embedding_dim = excluded.embedding_dim",
+            params![model_id, model_name, dim],
+        )?;
+        Ok(())
+    }
+
+    pub fn insert_sample(
+        &self,
+        local_path: &str,
+        filename: &str,
+        sample_type: &str,
+        audio_key: Option<&str>,
+        bpm: Option<i64>,
+        duration_ms: Option<i64>,
+    ) -> AppResult<i64> {
+        let conn = self.connect()?;
+        conn.execute(
+            "INSERT INTO samples (local_path, filename, sample_type, audio_key, bpm, duration_ms)
+             VALUES (?, ?, ?, ?, ?, ?)",
+            params![
+                local_path,
+                filename,
+                sample_type,
+                audio_key,
+                bpm,
+                duration_ms
+            ],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn store_embedding_blob(
+        &self,
+        sample_id: i64,
+        model_id: &str,
+        vector: &[f32],
+    ) -> AppResult<()> {
+        let mut blob = Vec::with_capacity(vector.len() * 4);
+        for v in vector {
+            blob.extend_from_slice(&v.to_le_bytes());
+        }
+        let conn = self.connect()?;
+        conn.execute(
+            "INSERT INTO sample_embeddings (sample_id, model_id, vector)
+             VALUES (?, ?, ?)
+             ON CONFLICT(sample_id, model_id) DO UPDATE SET vector = excluded.vector",
+            params![sample_id, model_id, blob],
+        )?;
+        Ok(())
+    }
+
+    pub fn store_pca_position(
+        &self,
+        sample_id: i64,
+        model_id: &str,
+        x: f64,
+        y: f64,
+        z: f64,
+    ) -> AppResult<()> {
+        let conn = self.connect()?;
+        conn.execute(
+            "UPDATE sample_embeddings SET pca_x = ?, pca_y = ?, pca_z = ?
+             WHERE sample_id = ? AND model_id = ?",
+            params![x, y, z, sample_id, model_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn insert_inferred_tags(&self, sample_id: i64, tag_ids: &[String]) -> AppResult<()> {
+        let conn = self.connect()?;
+        for tag in tag_ids {
+            conn.execute(
+                "INSERT OR IGNORE INTO sample_tags (sample_id, tag) VALUES (?, ?)",
+                params![sample_id, tag],
+            )?;
+            conn.execute(
+                "INSERT OR IGNORE INTO sample_canonical_tags (sample_id, hierarchy_tag_id, source)
+                 VALUES (?, ?, 'inferred')",
+                params![sample_id, tag],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn count_embeddings(&self, model_id: &str) -> AppResult<usize> {
+        let conn = self.connect()?;
+        let c: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM sample_embeddings WHERE model_id = ?",
+            [model_id],
+            |r| r.get(0),
+        )?;
+        Ok(c as usize)
+    }
+
+    pub fn get_all_embedding_vectors(
+        &self,
+        model_id: &str,
+    ) -> AppResult<HashMap<i64, Vec<f32>>> {
+        let conn = self.connect()?;
+        let mut stmt =
+            conn.prepare("SELECT sample_id, vector FROM sample_embeddings WHERE model_id = ?")?;
+        let rows = stmt.query_map([model_id], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, Vec<u8>>(1)?))
+        })?;
+        let mut out = HashMap::new();
+        for row in rows {
+            let (sid, blob) = row?;
+            let dim = blob.len() / 4;
+            out.insert(sid, bytes_to_f32(&blob, dim));
+        }
+        Ok(out)
+    }
+
     pub fn add_session_samples(&self, session_id: i64, sample_ids: &[i64]) -> AppResult<()> {
         let conn = self.connect()?;
         for sid in sample_ids {

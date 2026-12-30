@@ -66,7 +66,7 @@ validate-filters:
 
 # Run Python tests
 test-ml-pkg:
-	cd ml && uv run pytest -v
+	cd ml && uv run --extra ml python -m pytest -v
 
 # Install ML optional dependencies
 install-ml:
@@ -79,6 +79,18 @@ embed:
 # Train classifier heads (requires embeddings)
 train:
 	cd ml && uv run python -m samplegraph.ml.train
+
+export-onnx:
+	cd ml && uv run --extra ml python -m samplegraph.ml.export_onnx
+
+bench-pipeline:
+	cd backend && SAMPLEGRAPH_REPO="$(CURDIR)" cargo run --release --bin bench_pipeline
+
+clean-nonsplice:
+	cd ml && uv run python -m samplegraph.scripts.remove_nonsplice_samples
+
+clean-nonsplice-dry:
+	cd ml && uv run python -m samplegraph.scripts.remove_nonsplice_samples --dry-run
 
 # Evaluate heads on pack-stratified test split
 evaluate:

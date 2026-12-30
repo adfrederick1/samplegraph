@@ -1,4 +1,4 @@
-mod audio;
+pub mod audio;
 mod clusters;
 mod commands;
 pub mod config;
@@ -8,6 +8,7 @@ mod error;
 mod filter;
 mod graph_build;
 mod ingest;
+pub mod inference;
 mod key_parser;
 mod layout;
 mod models;
@@ -133,6 +134,8 @@ pub fn run() {
             commands::get_playback_pos,
             commands::undo_edit,
             commands::save_screenshot,
+            commands::ingest_samples,
+            commands::ingest_progress,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

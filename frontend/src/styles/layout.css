@@ -384,6 +384,74 @@
   z-index: 1;
 }
 
+.graph-shell-dragover {
+  outline: 2px dashed rgba(255, 255, 255, 0.25);
+  outline-offset: -8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.import-dialog-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 8, 16, 0.65);
+  backdrop-filter: blur(4px);
+}
+
+.import-dialog {
+  width: min(420px, 92vw);
+  padding: 20px 22px;
+}
+
+.import-dialog-title {
+  margin: 0 0 16px;
+  font-size: var(--sg-font-size-md);
+  font-weight: 600;
+}
+
+.import-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.import-progress-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6aa8ff, #9b7bff);
+  transition: width 400ms ease-out;
+}
+
+.import-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 10px;
+  gap: 12px;
+}
+
+.import-stage-label {
+  color: var(--sg-text-dim);
+  font-size: var(--sg-font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.import-errors {
+  margin-top: 12px;
+  color: #e88;
+  font-size: var(--sg-font-size-sm);
+}
+
+.import-close-btn {
+  margin-top: 18px;
+}
+
 .rebuilding-overlay {
   position: absolute;
   inset: 0;

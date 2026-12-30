@@ -6,11 +6,14 @@ import { ControlPanel } from "./components/ControlPanel";
 import { FilterBar } from "./components/FilterBar";
 import { ForceGraphView } from "./components/ForceGraphView";
 import { GraphErrorBoundary } from "./components/GraphErrorBoundary";
+import { ImportDialog } from "./components/ImportDialog";
 import { SampleDetailPanel } from "./components/SampleDetailPanel";
 import { ProfilerHud } from "./components/ProfilerHud";
 import { createCommandQueue } from "./lib/commandQueue";
 import { StatsPanel } from "./components/StatsPanel";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { bridge } from "./lib/bridge";
+import { audioPathsForIngest } from "./lib/importProgress";
 import { createDevApi, exportGraphPngViaBridge } from "./lib/devApi";
 import {
   type ArrowDirection,
@@ -94,6 +97,8 @@ export default function AppTauri() {
   const similarCacheRef = useRef(new Map<number, SimilarNeighbor[]>());
   const similarInflightRef = useRef(new Set<number>());
   const [cachedSimilar, setCachedSimilar] = useState<SimilarNeighbor[]>([]);
+  const [ingestPaths, setIngestPaths] = useState<string[] | null>(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const [redrawCounter, setRedrawCounter] = useState(0);
   const suppressClickRef = useRef(false);
@@ -101,7 +106,28 @@ export default function AppTauri() {
   const playingIdRef = useRef<number | null>(null);
   const selectedIdRef = useRef<number | null>(null);
   const graphApiRef = useRef<ForceGraphMethods<GraphNode, object> | undefined>(undefined);
+  /** Paths passed to start_file_drag; drop events echo these when released over the webview. */
+  const outboundDragPathsRef = useRef<string[] | null>(null);
+  const outboundDragClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   selectedIdRef.current = selectedId;
+
+  const clearOutboundDragSession = useCallback(() => {
+    if (outboundDragClearTimerRef.current) {
+      clearTimeout(outboundDragClearTimerRef.current);
+      outboundDragClearTimerRef.current = null;
+    }
+    outboundDragPathsRef.current = null;
+  }, []);
+
+  const scheduleOutboundDragSessionClear = useCallback(() => {
+    if (outboundDragClearTimerRef.current) {
+      clearTimeout(outboundDragClearTimerRef.current);
+    }
+    outboundDragClearTimerRef.current = setTimeout(() => {
+      outboundDragPathsRef.current = null;
+      outboundDragClearTimerRef.current = null;
+    }, 500);
+  }, []);
 
   // Stable graph data ref: persists D3 node positions across renders.
   const stableGraphRef = useRef<{
@@ -111,6 +137,46 @@ export default function AppTauri() {
   } | null>(null);
 
   const exportPng = useCallback(async () => exportGraphPngViaBridge(), []);
+
+  useEffect(() => {
+    if (!bridge.isTauri) {
+      return;
+    }
+    let disposed = false;
+  let unlisten: (() => void) | undefined;
+    void getCurrentWebview()
+      .onDragDropEvent((event) => {
+        const payload = event.payload;
+        const outbound = outboundDragPathsRef.current;
+        if (payload.type === "enter") {
+          setIsDraggingOver(audioPathsForIngest(outbound, payload.paths).length > 0);
+        } else if (payload.type === "over") {
+          if (!outbound) {
+            setIsDraggingOver(true);
+          }
+        } else if (payload.type === "leave") {
+          setIsDraggingOver(false);
+        } else if (payload.type === "drop") {
+          setIsDraggingOver(false);
+          const audio = audioPathsForIngest(outbound, payload.paths);
+          clearOutboundDragSession();
+          if (audio.length > 0) {
+            setIngestPaths(audio);
+          }
+        }
+      })
+      .then((fn) => {
+        if (disposed) {
+          fn();
+        } else {
+          unlisten = fn;
+        }
+      });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [clearOutboundDragSession]);
 
   // --- Helpers ---
 
@@ -381,6 +447,11 @@ export default function AppTauri() {
     }
   }, []);
 
+  const handleDragToDawComplete = useCallback(() => {
+    scheduleOutboundDragSessionClear();
+    clearSelection();
+  }, [scheduleOutboundDragSessionClear, clearSelection]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -461,6 +532,7 @@ export default function AppTauri() {
         return Uint8Array.from(bytes);
       },
       startDrag: (filePaths: string[]) => {
+        outboundDragPathsRef.current = [...filePaths];
         void bridge.startFileDrag(filePaths);
       },
       exportPng,
@@ -672,7 +744,7 @@ export default function AppTauri() {
     <>
       {snapshot.nodes.length > 0 ? (
         <>
-          <div className="graph-shell">
+          <div className={`graph-shell${isDraggingOver ? " graph-shell-dragover" : ""}`}>
             {rebuilding ? <div className="rebuilding-overlay">Rebuilding graph...</div> : null}
             <GraphErrorBoundary>
               <ForceGraphView
@@ -689,7 +761,7 @@ export default function AppTauri() {
                 selectedIds={selectedIds}
                 suppressClickRef={suppressClickRef}
                 onSamplesDragged={(ids) => void bridge.recordDragToSession(ids)}
-                onDragComplete={clearSelection}
+                onDragComplete={handleDragToDawComplete}
                 colorContext={colorContext}
                 layoutMode={snapshot.layoutMode as LayoutMode}
                 precomputedLayout={snapshot.layoutMode === "projection"}
@@ -754,6 +826,17 @@ export default function AppTauri() {
       ) : (
         <div className="graph-status">No samples match filters</div>
       )}
+      {ingestPaths ? (
+        <ImportDialog
+          paths={ingestPaths}
+          onClose={(snap) => {
+            setIngestPaths(null);
+            if (snap) {
+              applySnapshot(snap);
+            }
+          }}
+        />
+      ) : null}
       <ProfilerHud />
     </>
   );

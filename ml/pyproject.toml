@@ -16,6 +16,9 @@ ml = [
     "transformers>=4.36.0",
     "numpy>=1.26.0",
     "scikit-learn>=1.4.0",
+    "onnx>=1.16.0",
+    "onnxruntime>=1.17.0",
+    "onnxscript>=0.1.0",
 ]
 
 [build-system]

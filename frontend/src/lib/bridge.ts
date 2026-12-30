@@ -118,4 +118,10 @@ export const bridge = {
 
   saveScreenshot: (bytes: number[], filename?: string) =>
     invokeCommand<string>("save_screenshot", { bytes, filename: filename ?? null }),
+
+  ingestSamples: (paths: string[]) =>
+    invokeCommand<import("../types").IngestResult>("ingest_samples", { paths }),
+
+  ingestProgress: () =>
+    invokeCommand<import("../types").IngestProgressResponse>("ingest_progress"),
 };

@@ -7,9 +7,12 @@ from typing import Any
 import numpy as np
 from sklearn.decomposition import PCA
 
+import json
+
 from samplegraph.database import Database
 
 PCA_SCENE_SCALE = 400.0
+PCA_METADATA_KEY = "pca_transform"
 
 
 def compute_and_store_pca(db: Database, model_id: str) -> dict[str, Any]:
@@ -33,6 +36,15 @@ def compute_and_store_pca(db: Database, model_id: str) -> dict[str, Any]:
     db.store_pca_positions(model_id, positions)
     ratios = [float(x) for x in pca.explained_variance_ratio_.tolist()]
     db.set_pca_explained_variance(model_id, ratios)
+
+    transform = {
+        "components": pca.components_.tolist(),
+        "mean": pca.mean_.tolist(),
+        "sample_count_at_fit": len(ids),
+        "scene_scale": scale,
+    }
+    db.set_app_metadata(PCA_METADATA_KEY, json.dumps(transform))
+
     return {
         "count": len(ids),
         "explained_variance": ratios,

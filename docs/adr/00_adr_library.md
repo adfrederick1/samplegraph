@@ -16,3 +16,5 @@
 | 12 | [12_lightweight_click_path.md](12_lightweight_click_path.md) | No snapshot rebuild on selection/playback; lightweight ClickNodeResult |
 | 13 | [13_lufs_volume_normalization.md](13_lufs_volume_normalization.md) | EBU R128 LUFS normalization with median-calibrated target |
 | 14 | [14_hover_prefetch_progressive_panel.md](14_hover_prefetch_progressive_panel.md) | Hover prefetch + LRU cache + flushSync skeleton for progressive panel |
+| 15 | [15_onnx_inference_pipeline.md](15_onnx_inference_pipeline.md) | ONNX Runtime ingest pipeline, export tooling, Rust inference, incremental PCA |
+| 16 | [16_staged_progress_ux.md](16_staged_progress_ux.md) | Staged import progress bar with benchmark-calibrated stage weights |

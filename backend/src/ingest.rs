@@ -1,5 +1,180 @@
+use crate::audio::decode_file;
+use crate::config::{default_model_id, db_path};
 use crate::db::Database;
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
+use crate::inference::{self, project_sample, refit_pca, should_refit};
+use crate::key_parser::parse_key_from_filename;
+use crate::models::PcaTransform;
+use crate::state::{IngestProgress, IngestStage};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+const CLAP_MODEL_NAME: &str = "laion/clap-htsat-unfused";
+
+fn set_progress(progress: &Arc<Mutex<IngestProgress>>, update: impl FnOnce(&mut IngestProgress)) {
+    if let Ok(mut g) = progress.lock() {
+        update(&mut g);
+    }
+}
+
+pub struct IngestOutput {
+    pub added_count: usize,
+    pub errors: Vec<String>,
+}
+
+pub fn run_ingest(paths: Vec<String>, progress: Arc<Mutex<IngestProgress>>) -> AppResult<IngestOutput> {
+    let db = Database::open(&db_path())?;
+    let model_id = default_model_id();
+    db.ensure_model_registered(model_id, CLAP_MODEL_NAME, 512)?;
+
+    let total = paths.len();
+    set_progress(&progress, |p| {
+        p.stage = IngestStage::Reading;
+        p.files_total = total;
+        p.files_done = 0;
+        p.stage_detail = "Reading audio files...".into();
+    });
+
+    let mut decoded: Vec<(PathBuf, i64, crate::audio::DecodedPcm)> = Vec::new();
+    let mut errors = Vec::new();
+
+    for (idx, path_str) in paths.iter().enumerate() {
+        let path = PathBuf::from(path_str);
+        let filename = path
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| path_str.clone());
+        set_progress(&progress, |p| {
+            p.files_done = idx;
+            p.stage_detail = filename.clone();
+        });
+        let pcm = match decode_file(&path) {
+            Ok(p) => p,
+            Err(e) => {
+                errors.push(format!("{filename}: {e}"));
+                continue;
+            }
+        };
+        let duration_ms = (pcm.duration_secs() * 1000.0).round() as i64;
+        let parsed_key = parse_key_from_filename(&filename);
+        let audio_key = parsed_key.as_ref().map(|p| p.pitch.as_str());
+        let sample_type = if pcm.duration_secs() > 3.0 {
+            "loop"
+        } else {
+            "one_shot"
+        };
+        let sample_id = db.insert_sample(
+            path_str,
+            &filename,
+            sample_type,
+            audio_key,
+            None,
+            Some(duration_ms),
+        )?;
+        decoded.push((path, sample_id, pcm));
+    }
+
+    set_progress(&progress, |p| {
+        p.stage = IngestStage::Embedding;
+        p.files_done = 0;
+        p.stage_detail = "Analyzing audio content...".into();
+    });
+
+    let engine_guard = inference::engine()?;
+    let engine = engine_guard
+        .as_ref()
+        .ok_or_else(|| AppError("inference engine not loaded".into()))?;
+
+    let mut embeddings: Vec<(i64, Vec<f32>)> = Vec::new();
+    let mut infer_results: Vec<(i64, crate::inference::InferenceResult)> = Vec::new();
+    for (idx, (_path, sample_id, pcm)) in decoded.iter().enumerate() {
+        set_progress(&progress, |p| {
+            p.files_done = idx;
+        });
+        let result = engine.process_sample(pcm)?;
+        db.store_embedding_blob(*sample_id, model_id, &result.embedding)?;
+        embeddings.push((*sample_id, result.embedding.clone()));
+        infer_results.push((*sample_id, result));
+    }
+
+    set_progress(&progress, |p| {
+        p.stage = IngestStage::Classifying;
+        p.files_done = 0;
+        p.stage_detail = "Generating genre, instrument, key labels...".into();
+    });
+    for (idx, (sample_id, result)) in infer_results.iter().enumerate() {
+        set_progress(&progress, |p| {
+            p.files_done = idx;
+        });
+        let mut tag_ids: Vec<String> = Vec::new();
+        for tags in result.tags_by_dimension.values() {
+            tag_ids.extend(tags.clone());
+        }
+        db.insert_inferred_tags(*sample_id, &tag_ids)?;
+    }
+
+    set_progress(&progress, |p| {
+        p.stage = IngestStage::Integrating;
+        p.files_done = 0;
+        p.stage_detail = "Placing samples in graph...".into();
+    });
+
+    let transform = db.get_pca_transform()?;
+    let transform = if let Some(t) = transform {
+        t
+    } else {
+        let seeded = bootstrap_transform_from_embeddings(&db, model_id)?;
+        db.store_pca_transform(&seeded)?;
+        seeded
+    };
+
+    for (sid, emb) in &embeddings {
+        let coords = project_sample(&transform, emb);
+        db.store_pca_position(*sid, model_id, coords[0], coords[1], coords[2])?;
+    }
+
+    let count = db.count_embeddings(model_id)?;
+    if should_refit(&transform, count) {
+        let _new_t = refit_pca(&db, model_id)?;
+    }
+
+    set_progress(&progress, |p| {
+        p.stage = IngestStage::Done;
+        p.files_done = total;
+        p.stage_detail = format!("Added {} samples", embeddings.len());
+    });
+
+    Ok(IngestOutput {
+        added_count: embeddings.len(),
+        errors,
+    })
+}
+
+fn bootstrap_transform_from_embeddings(db: &Database, model_id: &str) -> AppResult<PcaTransform> {
+    let all = db.get_all_embedding_vectors(model_id)?;
+    if all.len() < 3 {
+        return Ok(PcaTransform {
+            components: vec![vec![0.0; 512], vec![0.0; 512], vec![0.0; 512]],
+            mean: vec![0.0; 512],
+            sample_count_at_fit: all.len(),
+            scene_scale: inference::PCA_SCENE_SCALE,
+        });
+    }
+    refit_pca(db, model_id)
+}
+
+pub fn infer_test_file(path: &Path) -> AppResult<()> {
+    let pcm = decode_file(path)?;
+    let guard = inference::engine()?;
+    let engine = guard.as_ref().ok_or_else(|| AppError("no engine".into()))?;
+    let out = engine.process_sample(&pcm)?;
+    let norm: f32 = out.embedding.iter().map(|x| x * x).sum::<f32>().sqrt();
+    println!("embedding norm={norm:.4}");
+    for (dim, tags) in &out.tags_by_dimension {
+        println!("{dim}: {tags:?}");
+    }
+    Ok(())
+}
 
 const FINGERPRINT_KEY: &str = "splice_db_fingerprint";
 
@@ -28,5 +203,16 @@ mod tests {
         mark_synced(&db, "fp1").unwrap();
         assert!(!needs_sync(&db, "fp1").unwrap());
         assert!(needs_sync(&db, "fp2").unwrap());
+    }
+
+    #[test]
+    fn insert_sample_round_trip() {
+        let dir = tempdir().unwrap();
+        let db = Database::open(&dir.path().join("t.db")).unwrap();
+        let id = db
+            .insert_sample("/tmp/a.wav", "a.wav", "one_shot", None, None, Some(100))
+            .unwrap();
+        let row = db.get_sample_by_id(id).unwrap().unwrap();
+        assert_eq!(row.filename.as_deref(), Some("a.wav"));
     }
 }

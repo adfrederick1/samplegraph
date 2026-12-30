@@ -43,7 +43,11 @@ pub fn repo_root() -> PathBuf {
     if let Ok(dir) = env::var("SAMPLEGRAPH_REPO") {
         return PathBuf::from(dir);
     }
-    env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    manifest
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or(manifest)
 }
 
 /// Writable data directory for `samplegraph.db`.
@@ -84,6 +88,17 @@ fn discover_repo_data_dir() -> Option<PathBuf> {
 
 pub fn db_path() -> PathBuf {
     data_dir().join("samplegraph.db")
+}
+
+pub fn models_onnx_dir() -> PathBuf {
+    if let Ok(dir) = env::var("SAMPLEGRAPH_ONNX_DIR") {
+        return PathBuf::from(dir);
+    }
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    manifest
+        .parent()
+        .map(|p| p.join("models/onnx"))
+        .unwrap_or_else(|| manifest.join("models/onnx"))
 }
 
 #[cfg(test)]

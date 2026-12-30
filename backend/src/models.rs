@@ -199,6 +199,31 @@ impl ViewConfig {
     }
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct PcaTransform {
+    pub components: Vec<Vec<f64>>,
+    pub mean: Vec<f64>,
+    pub sample_count_at_fit: usize,
+    pub scene_scale: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IngestResult {
+    pub added_count: usize,
+    pub errors: Vec<String>,
+    pub snapshot: GraphSnapshot,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IngestProgressResponse {
+    pub stage: String,
+    pub files_total: usize,
+    pub files_done: usize,
+    pub stage_detail: String,
+}
+
 #[allow(dead_code)]
 pub fn selection_set(ids: &[i64]) -> HashSet<i64> {
     ids.iter().copied().collect()

@@ -73,6 +73,19 @@ export interface GraphSnapshot {
   availableTypes: string[];
 }
 
+export interface IngestProgressResponse {
+  stage: string;
+  filesTotal: number;
+  filesDone: number;
+  stageDetail: string;
+}
+
+export interface IngestResult {
+  addedCount: number;
+  errors: string[];
+  snapshot: GraphSnapshot;
+}
+
 export interface ClickNodeResult {
   action: "play" | "stop";
   playingId: number | null;

@@ -1,5 +1,8 @@
 use crate::error::AppResult;
-use crate::models::{ClickNodeResult, GraphFilters, GraphPreset, GraphSnapshot, SelectionState};
+use crate::models::{
+    ClickNodeResult, GraphFilters, GraphPreset, GraphSnapshot, IngestProgressResponse,
+    IngestResult, SelectionState,
+};
 use crate::state::AppState;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -412,6 +415,58 @@ pub fn undo_edit(state: State<SharedState>, sample_id: i64) -> Result<GraphSnaps
         app.db.undo_last_edit(sample_id)?;
         app.invalidate_graph();
         app.rebuild_snapshot()
+    })
+}
+
+#[tauri::command]
+pub async fn ingest_samples(
+    state: State<'_, SharedState>,
+    paths: Vec<String>,
+) -> Result<IngestResult, String> {
+    let progress = {
+        let guard = state
+            .lock()
+            .map_err(|_| "state lock poisoned".to_string())?;
+        guard.ingest_progress.clone()
+    };
+    let output = tauri::async_runtime::spawn_blocking(move || crate::ingest::run_ingest(paths, progress))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.0)?;
+    with_state(&state, |app| {
+        app.invalidate_graph();
+        let snapshot = app.rebuild_snapshot()?;
+        Ok(IngestResult {
+            added_count: output.added_count,
+            errors: output.errors,
+            snapshot,
+        })
+    })
+}
+
+#[tauri::command]
+pub fn ingest_progress(state: State<SharedState>) -> Result<IngestProgressResponse, String> {
+    let guard = state
+        .lock()
+        .map_err(|_| "state lock poisoned".to_string())?;
+    let p = guard
+        .ingest_progress
+        .lock()
+        .map_err(|_| "ingest progress lock".to_string())?;
+    let stage = match p.stage {
+        crate::state::IngestStage::Idle => "idle",
+        crate::state::IngestStage::Reading => "reading",
+        crate::state::IngestStage::Embedding => "embedding",
+        crate::state::IngestStage::Classifying => "classifying",
+        crate::state::IngestStage::Integrating => "integrating",
+        crate::state::IngestStage::Done => "done",
+        crate::state::IngestStage::Error => "error",
+    };
+    Ok(IngestProgressResponse {
+        stage: stage.into(),
+        files_total: p.files_total,
+        files_done: p.files_done,
+        stage_detail: p.stage_detail.clone(),
     })
 }
 
