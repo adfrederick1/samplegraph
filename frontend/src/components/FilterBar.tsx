@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   readFilterExpanded,
@@ -9,7 +9,14 @@ import { CollapsibleSection } from "./CollapsibleSection";
 import { HierarchicalFilter } from "./HierarchicalFilter";
 import { toggleInArray } from "../lib/collections";
 import { formatKeyFilterLabel, nodeKeyFilterId } from "../lib/keyDisplay";
-import { BPM_MAX, BPM_MIN, DEFAULT_FILTERS } from "../lib/constants";
+import { BPM_MAX, BPM_MIN } from "../lib/constants";
+import { buildClearFiltersPatch } from "../lib/graphFilters";
+import {
+  SEARCH_FILTER_DEBOUNCE_MS,
+  cancelSearchFilterApply,
+  scheduleSearchFilterApply,
+  type SearchDebounceHandle,
+} from "../lib/searchFilterTiming";
 import type { GraphData, GraphFilters, HierarchyNodeRecord } from "../types";
 
 interface Props {
@@ -42,6 +49,19 @@ export function FilterBar({
   const [keysOpen, setKeysOpen] = useState(false);
   const [typesOpen, setTypesOpen] = useState(false);
   const [bpmOpen, setBpmOpen] = useState(false);
+  const [searchDraft, setSearchDraft] = useState(filters.search);
+  const searchDebounceRef = useRef<SearchDebounceHandle | null>(null);
+
+  useEffect(() => {
+    setSearchDraft(filters.search);
+  }, [filters.search]);
+
+  useEffect(
+    () => () => {
+      cancelSearchFilterApply(searchDebounceRef.current);
+    },
+    [],
+  );
 
   const setExpandedPersist = useCallback((next: boolean | ((v: boolean) => boolean)) => {
     setExpanded((prev) => {
@@ -75,22 +95,32 @@ export function FilterBar({
     let c = 0;
     c += filters.keys.length;
     c += filters.types.length;
-    if (filters.search) c++;
+    if (searchDraft) c++;
     if (filters.bpmMin > BPM_MIN || filters.bpmMax < BPM_MAX) c++;
     c += filters.hierarchyTagIds.length;
     return c;
-  }, [filters]);
+  }, [filters, searchDraft]);
+
+  const onSearchDraftChange = useCallback(
+    (value: string) => {
+      setSearchDraft(value);
+      searchDebounceRef.current = scheduleSearchFilterApply(
+        SEARCH_FILTER_DEBOUNCE_MS,
+        searchDebounceRef.current,
+        () => {
+          searchDebounceRef.current = null;
+          onChange({ search: value });
+        },
+      );
+    },
+    [onChange],
+  );
 
   const clearAll = () => {
-    onChange({
-      search: DEFAULT_FILTERS.search,
-      keys: DEFAULT_FILTERS.keys,
-      types: DEFAULT_FILTERS.types,
-      bpmMin: DEFAULT_FILTERS.bpmMin,
-      bpmMax: DEFAULT_FILTERS.bpmMax,
-      custom: DEFAULT_FILTERS.custom,
-      hierarchyTagIds: DEFAULT_FILTERS.hierarchyTagIds,
-    });
+    cancelSearchFilterApply(searchDebounceRef.current);
+    searchDebounceRef.current = null;
+    setSearchDraft("");
+    onChange(buildClearFiltersPatch());
   };
 
   return (
@@ -98,9 +128,9 @@ export function FilterBar({
       <div className="filter-top-row">
         <input
           type="search"
-          placeholder="Search name, tags, pack..."
-          value={filters.search}
-          onChange={(e) => onChange({ search: e.target.value })}
+          placeholder="Search"
+          value={searchDraft}
+          onChange={(e) => onSearchDraftChange(e.target.value)}
         />
         <button
           type="button"
@@ -141,6 +171,15 @@ export function FilterBar({
             childrenMap={hierarchyChildrenMap}
             selectedIds={filters.hierarchyTagIds}
             onChange={(ids) => onChange({ hierarchyTagIds: ids })}
+            filterModes={filters.hierarchyFilterModes ?? {}}
+            onFilterModeChange={(dimension, mode) =>
+              onChange({
+                hierarchyFilterModes: {
+                  ...(filters.hierarchyFilterModes ?? {}),
+                  [dimension]: mode,
+                },
+              })
+            }
           >
             <CollapsibleSection
               title="Key"

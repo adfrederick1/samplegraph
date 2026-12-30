@@ -33,4 +33,13 @@
   --sg-font-size-xs: 11px;
   --sg-font-size-xxs: 10px;
   --sg-space-panel: 20px;
+  --sg-panel-left-width: 288px;
+  --sg-panel-section-pad-y: 10px;
+  --sg-panel-block-gap: 8px;
+  --sg-panel-heading-size: var(--sg-font-size-base);
+  --sg-panel-heading-weight: 600;
+  --sg-panel-heading-spacing: 0.75px;
+  --sg-panel-heading-color: var(--sg-text-dim);
+  --sg-panel-stat-value-size: 22px;
+  --sg-panel-stat-value-weight: 700;
 }

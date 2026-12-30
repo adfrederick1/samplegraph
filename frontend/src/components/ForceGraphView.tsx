@@ -8,6 +8,7 @@ import {
   shouldReenableOrbitControls,
   SUPPRESS_CLICK_CLEAR_MS,
 } from "../lib/orbitControlsGuard";
+import { selectionPulseEmissive, selectionPulseScale } from "../lib/nodeSelectionPulse";
 import { computeEdgeRadius, nodeColor } from "../lib/palette";
 
 /** Adaptive orbit speed: mice produce small movementX/Y deltas while trackpads
@@ -47,19 +48,25 @@ function getSharedMaterial(hex: string): THREE.MeshStandardMaterial {
   return mat;
 }
 
+function ensureHighlightMaterial(mesh: THREE.Mesh, baseHex: string): THREE.MeshStandardMaterial {
+  if (materialCache.get(baseHex) === mesh.material) {
+    mesh.material = (mesh.material as THREE.MeshStandardMaterial).clone();
+  }
+  return mesh.material as THREE.MeshStandardMaterial;
+}
+
 function applyNodeHighlight(
   mesh: THREE.Mesh,
   playing: boolean,
   selected: boolean,
   baseHex: string,
 ): void {
-  if (playing || selected) {
-    if (materialCache.get(baseHex) === mesh.material) {
-      mesh.material = (mesh.material as THREE.MeshStandardMaterial).clone();
-    }
-    const mat = mesh.material as THREE.MeshStandardMaterial;
-    mesh.scale.setScalar(playing ? 1.4 : 1.15);
-    mat.emissiveIntensity = playing ? 0.7 : 0.55;
+  if (playing) {
+    const mat = ensureHighlightMaterial(mesh, baseHex);
+    mesh.scale.setScalar(1.4);
+    mat.emissiveIntensity = 0.7;
+  } else if (selected) {
+    ensureHighlightMaterial(mesh, baseHex);
   } else {
     mesh.scale.setScalar(1);
     mesh.material = getSharedMaterial(baseHex);
@@ -113,6 +120,7 @@ export const ForceGraphView = memo(function ForceGraphView({
   const ref = useRef<ForceGraphMethods<GraphNode, object> | undefined>(undefined);
   const labelsRef = useRef<THREE.Group | null>(null);
   const meshMap = useRef<Map<number, { mesh: THREE.Mesh; hex: string }>>(new Map());
+  const selectionPulseRafRef = useRef<number | null>(null);
   const didInitialWarmup = useRef(false);
 
   // Keep refs in sync for imperative effects so memo can skip re-renders
@@ -248,14 +256,48 @@ export const ForceGraphView = memo(function ForceGraphView({
 
   // Apply highlight effects (selection/playback glow).
   useEffect(() => {
-    for (const [id, entry] of meshMap.current) {
-      applyNodeHighlight(
-        entry.mesh,
-        id === playingId,
-        selectedIds.has(id),
-        entry.hex,
-      );
+    if (selectionPulseRafRef.current != null) {
+      cancelAnimationFrame(selectionPulseRafRef.current);
+      selectionPulseRafRef.current = null;
     }
+
+    const pulsingIds = new Set<number>();
+    for (const [id, entry] of meshMap.current) {
+      const playing = id === playingId;
+      const selected = selectedIds.has(id);
+      applyNodeHighlight(entry.mesh, playing, selected, entry.hex);
+      if (selected && !playing) {
+        pulsingIds.add(id);
+      }
+    }
+
+    if (pulsingIds.size === 0) {
+      return;
+    }
+
+    const tick = () => {
+      const now = Date.now();
+      const emissive = selectionPulseEmissive(now);
+      const scale = selectionPulseScale(now);
+      for (const id of pulsingIds) {
+        const entry = meshMap.current.get(id);
+        if (!entry || id === playingIdRef.current || !selectedIdsRef.current.has(id)) {
+          continue;
+        }
+        const mat = entry.mesh.material as THREE.MeshStandardMaterial;
+        mat.emissiveIntensity = emissive;
+        entry.mesh.scale.setScalar(scale);
+      }
+      selectionPulseRafRef.current = requestAnimationFrame(tick);
+    };
+    selectionPulseRafRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      if (selectionPulseRafRef.current != null) {
+        cancelAnimationFrame(selectionPulseRafRef.current);
+        selectionPulseRafRef.current = null;
+      }
+    };
   }, [playingId, selectedKey, selectedIds]);
 
   // After the first render's warmup, disable warmup for subsequent data changes.
@@ -477,14 +519,16 @@ export const ForceGraphView = memo(function ForceGraphView({
         const canvas = document.createElement("canvas");
         const ctx = canvas.getContext("2d")!;
         const text = cl.label;
-        const fontSize = 28;
+        const fontSize = 42;
         ctx.font = `600 ${fontSize}px -apple-system, sans-serif`;
         const metrics = ctx.measureText(text);
-        canvas.width = Math.ceil(metrics.width) + 16;
-        canvas.height = fontSize + 12;
+        canvas.width = Math.ceil(metrics.width) + 24;
+        canvas.height = fontSize + 16;
         ctx.font = `600 ${fontSize}px -apple-system, sans-serif`;
-        ctx.fillStyle = "rgba(255,255,255,0.45)";
-        ctx.fillText(text, 8, fontSize);
+        ctx.fillStyle = "rgba(255,255,255,0.7)";
+        ctx.shadowColor = "rgba(255,255,255,0.6)";
+        ctx.shadowBlur = 8;
+        ctx.fillText(text, 12, fontSize);
 
         const texture = new THREE.CanvasTexture(canvas);
         texture.needsUpdate = true;
@@ -496,7 +540,7 @@ export const ForceGraphView = memo(function ForceGraphView({
         const sprite = new THREE.Sprite(mat);
         sprite.position.set(cx, cy + 15, cz);
         const spriteScale = canvas.width / canvas.height;
-        sprite.scale.set(spriteScale * 12, 12, 1);
+        sprite.scale.set(spriteScale * 18, 18, 1);
         group.add(sprite);
       }
 

@@ -1,6 +1,9 @@
 use crate::key_parser::key_group_id;
-use crate::models::{GraphFilters, MetadataFilter, SampleRow, SnapshotLink, SnapshotNode};
+use crate::models::{
+    GraphFilters, HierarchyNodeRecord, MetadataFilter, SampleRow, SnapshotLink, SnapshotNode,
+};
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 pub fn filter_graph(
     nodes: Vec<SnapshotNode>,
@@ -9,13 +12,13 @@ pub fn filter_graph(
     canonical: &HashMap<i64, Vec<String>>,
     filters: &GraphFilters,
     children_map: &HashMap<String, Vec<String>>,
+    hierarchy: &[HierarchyNodeRecord],
 ) -> (Vec<SnapshotNode>, Vec<SnapshotLink>) {
     let sample_by_id: HashMap<i64, &SampleRow> = samples.iter().map(|s| (s.id, s)).collect();
-    let hierarchy_expanded = if !filters.hierarchy_tag_ids.is_empty() {
-        expand_hierarchy_selection(&filters.hierarchy_tag_ids, children_map)
-    } else {
-        HashSet::new()
-    };
+    let id_to_dimension: HashMap<String, String> = hierarchy
+        .iter()
+        .map(|n| (n.id.clone(), n.dimension.clone()))
+        .collect();
     let key_set: Option<HashSet<_>> = if filters.keys.is_empty() {
         None
     } else {
@@ -28,6 +31,11 @@ pub fn filter_graph(
     };
 
     let search = filters.search.trim().to_lowercase();
+    let search_tokens: Vec<&str> = if search.is_empty() {
+        vec![]
+    } else {
+        search.split_whitespace().collect()
+    };
     let bpm_filter_active =
         filters.bpm_min > crate::config::bpm_min() || filters.bpm_max < crate::config::bpm_max();
 
@@ -39,9 +47,15 @@ pub fn filter_graph(
             None => continue,
         };
 
-        if !hierarchy_expanded.is_empty() {
+        if !filters.hierarchy_tag_ids.is_empty() {
             let canon = canonical.get(&sid).map(|v| v.as_slice()).unwrap_or(&[]);
-            if !canon.iter().any(|t| hierarchy_expanded.contains(t)) {
+            if !passes_hierarchy_filter(
+                canon,
+                &filters.hierarchy_tag_ids,
+                &filters.hierarchy_filter_modes,
+                &id_to_dimension,
+                children_map,
+            ) {
                 continue;
             }
         }
@@ -66,14 +80,9 @@ pub fn filter_graph(
             }
         }
 
-        if !search.is_empty() {
-            let hay = [node.name.as_str(), node.pack.as_str(), node.genre.as_str()]
-                .into_iter()
-                .chain(node.tags.iter().map(String::as_str))
-                .collect::<Vec<_>>()
-                .join(" ")
-                .to_lowercase();
-            if !hay.contains(&search) {
+        if !search_tokens.is_empty() {
+            let hay = node_search_haystack(node);
+            if !search_tokens.iter().all(|t| hay.contains(t)) {
                 continue;
             }
         }
@@ -101,6 +110,72 @@ pub fn filter_graph(
         .filter(|l| visible.contains(&l.source) && visible.contains(&l.target))
         .collect();
     (out_nodes, out_links)
+}
+
+fn node_search_haystack(node: &SnapshotNode) -> String {
+    let path_name = Path::new(&node.path)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("");
+    [node.name.as_str(), path_name, node.pack.as_str(), node.genre.as_str()]
+        .into_iter()
+        .chain(node.tags.iter().map(String::as_str))
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+fn hierarchy_mode_for(modes: &HashMap<String, String>, dimension: &str) -> String {
+    modes
+        .get(dimension)
+        .cloned()
+        .unwrap_or_else(|| "any".to_string())
+}
+
+fn passes_hierarchy_filter(
+    canonical: &[String],
+    selected_ids: &[String],
+    modes: &HashMap<String, String>,
+    id_to_dimension: &HashMap<String, String>,
+    children_map: &HashMap<String, Vec<String>>,
+) -> bool {
+    let mut by_dimension: HashMap<String, Vec<String>> = HashMap::new();
+    for id in selected_ids {
+        if let Some(dim) = id_to_dimension.get(id) {
+            by_dimension.entry(dim.clone()).or_default().push(id.clone());
+        }
+    }
+    if by_dimension.is_empty() {
+        let expanded = expand_hierarchy_selection(selected_ids, children_map);
+        return canonical.iter().any(|t| expanded.contains(t));
+    }
+
+    for (dim, dim_selected) in &by_dimension {
+        let mode = hierarchy_mode_for(modes, dim);
+        match mode.as_str() {
+            "all" => {
+                for id in dim_selected {
+                    let expanded = expand_hierarchy_selection(std::slice::from_ref(id), children_map);
+                    if !canonical.iter().any(|t| expanded.contains(t)) {
+                        return false;
+                    }
+                }
+            }
+            "none" => {
+                let expanded = expand_hierarchy_selection(dim_selected, children_map);
+                if canonical.iter().any(|t| expanded.contains(t)) {
+                    return false;
+                }
+            }
+            _ => {
+                let expanded = expand_hierarchy_selection(dim_selected, children_map);
+                if !canonical.iter().any(|t| expanded.contains(t)) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
 }
 
 fn matches_custom(sample: &SampleRow, f: &MetadataFilter) -> bool {
@@ -138,7 +213,7 @@ fn expand_hierarchy_selection(
 }
 
 pub fn children_map_from_hierarchy(
-    nodes: &[crate::models::HierarchyNodeRecord],
+    nodes: &[HierarchyNodeRecord],
 ) -> HashMap<String, Vec<String>> {
     let mut map: HashMap<String, Vec<String>> = HashMap::new();
     for n in nodes {
@@ -147,4 +222,171 @@ pub fn children_map_from_hierarchy(
         }
     }
     map
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::SnapshotLink;
+
+    fn sample_row(id: i64, sample_type: &str) -> SampleRow {
+        SampleRow {
+            id,
+            local_path: format!("/tmp/s{id}.wav"),
+            filename: None,
+            audio_key: None,
+            key_quality: None,
+            bpm: None,
+            duration_ms: None,
+            sample_type: sample_type.to_string(),
+            pack_name: None,
+            pack_genre: None,
+            tags: vec![],
+        }
+    }
+
+    fn node(id: i64, name: &str, pack: &str) -> SnapshotNode {
+        SnapshotNode {
+            id,
+            name: name.to_string(),
+            key: String::new(),
+            key_quality: None,
+            bpm: 0,
+            r#type: "one_shot".into(),
+            genre: "unknown".into(),
+            pack: pack.to_string(),
+            tags: vec![],
+            canonical_tags: None,
+            path: format!("/path/{name}.wav"),
+            color: String::new(),
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            fx: None,
+            fy: None,
+            fz: None,
+            duration_ms: None,
+        }
+    }
+
+    #[test]
+    fn search_matches_tokens_across_name_and_pack() {
+        let nodes = vec![
+            node(1, "kick_01", "Cymatics - Diamonds"),
+            node(2, "snare", "Other Pack"),
+        ];
+        let samples = vec![sample_row(1, "one_shot"), sample_row(2, "one_shot")];
+        let filters = GraphFilters {
+            search: "Cymatics kick".into(),
+            ..GraphFilters::default()
+        };
+        let (out, _) = filter_graph(
+            nodes,
+            vec![],
+            &samples,
+            &HashMap::new(),
+            &filters,
+            &HashMap::new(),
+            &[],
+        );
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].id, 1);
+    }
+
+    #[test]
+    fn hierarchy_mode_all_requires_every_selected_tag() {
+        let hierarchy = vec![
+            HierarchyNodeRecord {
+                id: "t1".into(),
+                label: "Drums".into(),
+                parent_id: None,
+                dimension: "instrument".into(),
+            },
+            HierarchyNodeRecord {
+                id: "t2".into(),
+                label: "Kick".into(),
+                parent_id: Some("t1".into()),
+                dimension: "instrument".into(),
+            },
+        ];
+        let mut children_map = HashMap::new();
+        children_map.insert("t1".into(), vec!["t2".into()]);
+
+        let mut canon_both = HashMap::new();
+        canon_both.insert(1, vec!["t1".into(), "t2".into()]);
+        let mut canon_one = HashMap::new();
+        canon_one.insert(2, vec!["t1".into()]);
+
+        let nodes = vec![node(1, "a", "p"), node(2, "b", "p")];
+        let samples = vec![sample_row(1, "one_shot"), sample_row(2, "one_shot")];
+        let mut modes = HashMap::new();
+        modes.insert("instrument".into(), "all".into());
+        let filters = GraphFilters {
+            hierarchy_tag_ids: vec!["t1".into(), "t2".into()],
+            hierarchy_filter_modes: modes,
+            ..GraphFilters::default()
+        };
+        let (out, _) = filter_graph(
+            nodes,
+            vec![],
+            &samples,
+            &canon_both,
+            &filters,
+            &children_map,
+            &hierarchy,
+        );
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].id, 1);
+
+        let nodes = vec![node(1, "a", "p"), node(2, "b", "p")];
+        let (out, _) = filter_graph(
+            nodes,
+            vec![],
+            &samples,
+            &canon_one,
+            &filters,
+            &children_map,
+            &hierarchy,
+        );
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn hierarchy_mode_none_excludes_matching_samples() {
+        let hierarchy = vec![HierarchyNodeRecord {
+            id: "g1".into(),
+            label: "EDM".into(),
+            parent_id: None,
+            dimension: "genre".into(),
+        }];
+        let mut canon = HashMap::new();
+        canon.insert(1, vec!["g1".into()]);
+        canon.insert(2, vec!["other".into()]);
+
+        let nodes = vec![node(1, "a", "p"), node(2, "b", "p")];
+        let samples = vec![sample_row(1, "one_shot"), sample_row(2, "one_shot")];
+        let mut modes = HashMap::new();
+        modes.insert("genre".into(), "none".into());
+        let filters = GraphFilters {
+            hierarchy_tag_ids: vec!["g1".into()],
+            hierarchy_filter_modes: modes,
+            ..GraphFilters::default()
+        };
+        let (out, _) = filter_graph(
+            nodes,
+            vec![SnapshotLink {
+                source: 1,
+                target: 2,
+                reasons: vec![],
+                strength: 1,
+            }],
+            &samples,
+            &canon,
+            &filters,
+            &HashMap::new(),
+            &hierarchy,
+        );
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].id, 2);
+    }
 }

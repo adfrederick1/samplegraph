@@ -1,27 +1,30 @@
+import type { LayoutMode } from "../types";
+
 interface Props {
   nodeCount: number;
   linkCount: number;
+  layoutMode: LayoutMode;
   onRedraw?: () => void;
 }
 
-export function StatsPanel({ nodeCount, linkCount, onRedraw }: Props) {
+export function StatsPanel({ nodeCount, linkCount, layoutMode, onRedraw }: Props) {
   return (
-    <div className="panel panel-stats">
-      <div className="stat-value">{nodeCount}</div>
-      <div className="stat-label">Samples</div>
-      <div className="stat-value" style={{ marginTop: 8 }}>
-        {linkCount}
+    <div className="panel-left-stats">
+      <div className="stat-row">
+        <span className="stat-label panel-section-heading">Samples</span>
+        <span className="stat-value">{nodeCount}</span>
       </div>
-      <div className="stat-label">Connections</div>
-      {onRedraw && (
-        <button
-          type="button"
-          className="redraw-btn"
-          onClick={onRedraw}
-        >
+      {layoutMode === "force" ? (
+        <div className="stat-row">
+          <span className="stat-label panel-section-heading">Connections</span>
+          <span className="stat-value">{linkCount}</span>
+        </div>
+      ) : null}
+      {onRedraw ? (
+        <button type="button" className="redraw-btn panel-section-heading" onClick={onRedraw}>
           Redraw
         </button>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -138,7 +138,7 @@ if (canvas) {
 const state = await page.evaluate(() => {
   const canvas = document.querySelector("canvas");
   const status = document.querySelector(".graph-status")?.textContent ?? "";
-  const stats = document.querySelector(".panel-stats .stat-value")?.textContent ?? "";
+  const stats = document.querySelector(".panel-left-stats .stat-value")?.textContent ?? "";
   const h2 = document.querySelector(".panel-left h2")?.textContent ?? "";
   return {
     hasCanvas: !!canvas,

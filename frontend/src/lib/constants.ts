@@ -15,6 +15,9 @@ export const DEFAULT_EDGES: Record<EdgeType, boolean> = {
 
 export const EDGE_TYPES: EdgeType[] = ["genre", "key", "bpm", "pack", "tag"];
 
+/** Edge types exposed in the control panel (tag edges remain in the graph model). */
+export const EDGE_TOGGLE_TYPES: EdgeType[] = ["genre", "key", "bpm", "pack"];
+
 export const DEFAULT_FILTERS: GraphFilters = {
   search: "",
   keys: [],
@@ -23,6 +26,7 @@ export const DEFAULT_FILTERS: GraphFilters = {
   bpmMax: BPM_MAX,
   custom: [],
   hierarchyTagIds: [],
+  hierarchyFilterModes: {},
   sessionId: null,
 };
 

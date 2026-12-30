@@ -171,6 +171,9 @@ export interface MetadataFilter {
   value: string;
 }
 
+/** How hierarchy tag selections combine within a dimension. */
+export type HierarchyFilterMode = "any" | "all" | "none";
+
 export interface GraphFilters {
   search: string;
   keys: string[];
@@ -180,6 +183,8 @@ export interface GraphFilters {
   /** Phase 5: faceted search UI will populate structured metadata filters. */
   custom: MetadataFilter[];
   hierarchyTagIds: string[];
+  /** Per-dimension hierarchy match mode; omitted dimensions use "any". */
+  hierarchyFilterModes: Partial<Record<string, HierarchyFilterMode>>;
   /** Reserved for session-scoped graph filter UI; hook support exists in useFilteredGraph. */
   sessionId: number | null;
 }

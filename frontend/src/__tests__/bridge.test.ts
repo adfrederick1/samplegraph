@@ -37,6 +37,7 @@ describe("bridge", () => {
       bpmMax: 999,
       custom: [],
       hierarchyTagIds: [],
+      hierarchyFilterModes: {},
       sessionId: null,
     };
     await bridge.setFilters(filters);

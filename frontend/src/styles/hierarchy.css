@@ -10,6 +10,21 @@
   margin-bottom: 6px;
 }
 
+.hierarchy-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--sg-font-size-xxs);
+  color: var(--sg-text-faint);
+  margin: 4px 0 8px;
+}
+
+.hierarchy-mode-row select {
+  flex: 1;
+  max-width: 10rem;
+}
+
 .hierarchy-dim-toggle {
   width: 100%;
   text-align: left;

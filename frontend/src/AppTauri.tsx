@@ -10,9 +10,9 @@ import { ImportDialog } from "./components/ImportDialog";
 import { SampleDetailPanel } from "./components/SampleDetailPanel";
 import { ProfilerHud } from "./components/ProfilerHud";
 import { createCommandQueue } from "./lib/commandQueue";
-import { StatsPanel } from "./components/StatsPanel";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { bridge } from "./lib/bridge";
+import { usesHttpSidecar } from "./lib/tauri";
 import { audioPathsForIngest } from "./lib/importProgress";
 import { createDevApi, exportGraphPngViaBridge } from "./lib/devApi";
 import {
@@ -23,6 +23,7 @@ import {
   presetIndexFromDigitKey,
   spaceToggleAction,
 } from "./lib/keyboardShortcuts";
+import { buildClearFiltersPatch } from "./lib/graphFilters";
 import { togglePerfEnabled } from "./lib/perf";
 import type {
   ColorBy,
@@ -139,11 +140,11 @@ export default function AppTauri() {
   const exportPng = useCallback(async () => exportGraphPngViaBridge(), []);
 
   useEffect(() => {
-    if (!bridge.isTauri) {
+    if (!bridge.isTauri() || usesHttpSidecar()) {
       return;
     }
     let disposed = false;
-  let unlisten: (() => void) | undefined;
+    let unlisten: (() => void) | undefined;
     void getCurrentWebview()
       .onDragDropEvent((event) => {
         const payload = event.payload;
@@ -740,92 +741,99 @@ export default function AppTauri() {
     : null;
   const infoNode = panelNodeOverride ?? hovered ?? selectedNode;
 
+  const hasVisibleNodes = snapshot.nodes.length > 0;
+
   return (
     <>
-      {snapshot.nodes.length > 0 ? (
-        <>
-          <div className={`graph-shell${isDraggingOver ? " graph-shell-dragover" : ""}`}>
-            {rebuilding ? <div className="rebuilding-overlay">Rebuilding graph...</div> : null}
-            <GraphErrorBoundary>
-              <ForceGraphView
-                key={`${snapshot.layoutMode}-${snapshot.graphGeneration}-${redrawCounter}`}
-                graphGeneration={snapshot.graphGeneration}
-                graphData={graphData}
-                colorBy={snapshot.colorBy}
-                onHover={onHover}
-                onNodeClick={handleNodeClick}
-                onBackgroundClick={handleBackgroundClick}
-                onContextMenu={clearSelection}
-                playingId={playingId}
-                clusterLabels={snapshot.clusterLabels}
-                selectedIds={selectedIds}
-                suppressClickRef={suppressClickRef}
-                onSamplesDragged={(ids) => void bridge.recordDragToSession(ids)}
-                onDragComplete={handleDragToDawComplete}
-                colorContext={colorContext}
-                layoutMode={snapshot.layoutMode as LayoutMode}
-                precomputedLayout={snapshot.layoutMode === "projection"}
-                onGraphReady={(api) => { graphApiRef.current = api; }}
-                navArrow={navArrow}
-              />
-            </GraphErrorBoundary>
+      <div className={`graph-shell${isDraggingOver ? " graph-shell-dragover" : ""}`}>
+        {rebuilding ? <div className="rebuilding-overlay">Rebuilding graph...</div> : null}
+        {hasVisibleNodes ? (
+          <GraphErrorBoundary>
+            <ForceGraphView
+              key={`${snapshot.layoutMode}-${snapshot.graphGeneration}-${redrawCounter}`}
+              graphGeneration={snapshot.graphGeneration}
+              graphData={graphData}
+              colorBy={snapshot.colorBy}
+              onHover={onHover}
+              onNodeClick={handleNodeClick}
+              onBackgroundClick={handleBackgroundClick}
+              onContextMenu={clearSelection}
+              playingId={playingId}
+              clusterLabels={snapshot.clusterLabels}
+              selectedIds={selectedIds}
+              suppressClickRef={suppressClickRef}
+              onSamplesDragged={(ids) => void bridge.recordDragToSession(ids)}
+              onDragComplete={handleDragToDawComplete}
+              colorContext={colorContext}
+              layoutMode={snapshot.layoutMode as LayoutMode}
+              precomputedLayout={snapshot.layoutMode === "projection"}
+              onGraphReady={(api) => { graphApiRef.current = api; }}
+              navArrow={navArrow}
+            />
+          </GraphErrorBoundary>
+        ) : (
+          <div className="graph-empty-filters">
+            <p>No samples match current filters</p>
+            <button
+              type="button"
+              onClick={() => applyFilters(buildClearFiltersPatch())}
+            >
+              Clear filters
+            </button>
           </div>
-          <ControlPanel
-            colorBy={snapshot.colorBy}
-            onColorBy={(c: ColorBy) => {
-              enqueueOp(() => bridge.setColorBy(c));
-            }}
-            activeEdges={snapshot.activeEdges}
-            onToggleEdge={(t: EdgeType) => {
-              const next = { ...snapshot.activeEdges, [t]: !snapshot.activeEdges[t] };
-              enqueueOp(() => bridge.setActiveEdges(next));
-            }}
-            legend={snapshot.legend}
-            densityNote={snapshot.densityNote}
-            presets={presets}
-            onPresetsReload={reloadPresets}
-            presetConfig={presetConfig}
-            onApplyPreset={(cfg) => {
-              enqueueOp(() => bridge.applyPreset(cfg));
-            }}
-            layoutMode={snapshot.layoutMode as LayoutMode}
-            onLayoutMode={(mode) => {
-              enqueueOp(() => bridge.setLayoutMode(mode));
-            }}
-          />
-          <FilterBar
-            data={graphData}
-            filters={latestFilters ?? snapshot.filters}
-            onChange={applyFilters}
-            hierarchyNodes={snapshot.hierarchyNodes}
-            hierarchyChildrenMap={hierarchyChildrenMap(snapshot.hierarchyNodes)}
-            hierarchyError={null}
-            availableKeys={snapshot.availableKeys}
-            availableTypes={snapshot.availableTypes}
-          />
-          <StatsPanel
-            nodeCount={snapshot.nodes.length}
-            linkCount={snapshot.links.length}
-            onRedraw={() => setRedrawCounter((c) => c + 1)}
-          />
-          <SampleDetailPanel
-            infoNode={infoNode}
-            selectedNode={selectedNode}
-            selectedId={selectedId}
-            isLoading={panelNodeOverride != null}
-            playingId={playingId}
-            playError={playError}
-            similarNeighbors={cachedSimilar}
-            waveformPeaks={waveformPeaks}
-            playbackProgress={playbackProgress}
-            onTagsSaved={bumpGraph}
-            onTogglePlay={handleTogglePlaySelected}
-            onSimilarSelect={handleSimilarSelect}
-          />
-        </>
-      ) : (
-        <div className="graph-status">No samples match filters</div>
-      )}
+        )}
+      </div>
+      <ControlPanel
+        colorBy={snapshot.colorBy}
+        onColorBy={(c: ColorBy) => {
+          enqueueOp(() => bridge.setColorBy(c));
+        }}
+        activeEdges={snapshot.activeEdges}
+        onToggleEdge={(t: EdgeType) => {
+          const next = { ...snapshot.activeEdges, [t]: !snapshot.activeEdges[t] };
+          enqueueOp(() => bridge.setActiveEdges(next));
+        }}
+        legend={snapshot.legend}
+        presets={presets}
+        onPresetsReload={reloadPresets}
+        presetConfig={presetConfig}
+        onApplyPreset={(cfg) => {
+          enqueueOp(() => bridge.applyPreset(cfg));
+        }}
+        layoutMode={snapshot.layoutMode as LayoutMode}
+        onLayoutMode={(mode) => {
+          enqueueOp(() => bridge.setLayoutMode(mode));
+        }}
+        nodeCount={snapshot.nodes.length}
+        linkCount={snapshot.links.length}
+        onRedraw={() => setRedrawCounter((c) => c + 1)}
+      />
+      <FilterBar
+        data={graphData}
+        filters={latestFilters ?? snapshot.filters}
+        onChange={applyFilters}
+        hierarchyNodes={snapshot.hierarchyNodes}
+        hierarchyChildrenMap={hierarchyChildrenMap(snapshot.hierarchyNodes)}
+        hierarchyError={null}
+        availableKeys={snapshot.availableKeys}
+        availableTypes={snapshot.availableTypes}
+      />
+      {hasVisibleNodes ? (
+        <SampleDetailPanel
+          infoNode={infoNode}
+          selectedNode={selectedNode}
+          selectedId={selectedId}
+          isLoading={panelNodeOverride != null}
+          playingId={playingId}
+          playError={playError}
+          similarNeighbors={cachedSimilar}
+          waveformPeaks={waveformPeaks}
+          playbackProgress={playbackProgress}
+          onTagsSaved={bumpGraph}
+          onTogglePlay={handleTogglePlaySelected}
+          onSimilarSelect={handleSimilarSelect}
+        />
+      ) : null}
       {ingestPaths ? (
         <ImportDialog
           paths={ingestPaths}

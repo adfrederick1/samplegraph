@@ -1,5 +1,6 @@
 import { PresetSelector } from "./PresetSelector";
-import { EDGE_TYPES } from "../lib/constants";
+import { StatsPanel } from "./StatsPanel";
+import { EDGE_TOGGLE_TYPES } from "../lib/constants";
 import logoSrc from "../assets/logo.png";
 import type {
   ColorBy,
@@ -16,13 +17,15 @@ interface Props {
   activeEdges: Record<EdgeType, boolean>;
   onToggleEdge: (t: EdgeType) => void;
   legend: LegendEntry[];
-  densityNote: string;
   presets: GraphPreset[];
   onPresetsReload: () => Promise<void>;
   presetConfig: GraphPresetConfig;
   onApplyPreset: (config: GraphPresetConfig) => void;
   layoutMode: LayoutMode;
   onLayoutMode: (mode: LayoutMode) => void;
+  nodeCount: number;
+  linkCount: number;
+  onRedraw?: () => void;
 }
 
 export function ControlPanel({
@@ -31,13 +34,15 @@ export function ControlPanel({
   activeEdges,
   onToggleEdge,
   legend,
-  densityNote,
   presets,
   onPresetsReload,
   presetConfig,
   onApplyPreset,
   layoutMode,
   onLayoutMode,
+  nodeCount,
+  linkCount,
+  onRedraw,
 }: Props) {
 
   return (
@@ -46,6 +51,12 @@ export function ControlPanel({
         <h2>SampleGraph</h2>
         <img src={logoSrc} alt="SampleGraph logo" className="panel-left-logo" />
       </div>
+      <StatsPanel
+        nodeCount={nodeCount}
+        linkCount={linkCount}
+        layoutMode={layoutMode}
+        onRedraw={onRedraw}
+      />
       <PresetSelector
         presets={presets}
         onPresetsReload={onPresetsReload}
@@ -53,9 +64,8 @@ export function ControlPanel({
         onApply={onApplyPreset}
       />
       <section>
-        <h3>Color By</h3>
-        <label className="row">
-          Attribute
+        <div className="section-header-row section-header-row--split">
+          <h3 className="section-inline-label">Color By</h3>
           <select value={colorBy} onChange={(e) => onColorBy(e.target.value as ColorBy)}>
             <option value="genre">Genre</option>
             <option value="key">Key</option>
@@ -63,11 +73,15 @@ export function ControlPanel({
             <option value="pack">Pack</option>
             <option value="instrument">Instrument</option>
           </select>
-        </label>
+        </div>
       </section>
       <section>
         <h3>Layout</h3>
-        <div className="btn-row">
+        <div
+          className="toggle-switch toggle-switch--panel"
+          data-active={layoutMode === "projection" ? "projection" : "force"}
+        >
+          <span className="toggle-switch-indicator" aria-hidden />
           <button
             type="button"
             className={layoutMode === "force" ? "active" : ""}
@@ -88,7 +102,7 @@ export function ControlPanel({
         <section>
           <h3>Edges Show</h3>
           <div className="btn-row">
-            {EDGE_TYPES.map((t) => (
+            {EDGE_TOGGLE_TYPES.map((t) => (
               <button
                 key={t}
                 type="button"
@@ -99,17 +113,18 @@ export function ControlPanel({
               </button>
             ))}
           </div>
-          <p className="hint">{densityNote}</p>
         </section>
       )}
       <section>
         <h3>Legend</h3>
-        {legend.map((item) => (
-          <div key={item.label} className="legend-row">
-            <span className="legend-dot" style={{ background: item.color }} />
-            {item.label}
-          </div>
-        ))}
+        <div className="legend-scroll">
+          {legend.map((item) => (
+            <div key={item.label} className="legend-row">
+              <span className="legend-dot" style={{ background: item.color }} />
+              {item.label}
+            </div>
+          ))}
+        </div>
       </section>
     </div>
   );

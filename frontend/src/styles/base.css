@@ -44,6 +44,92 @@ button.active {
   color: var(--sg-text-muted);
 }
 
+.section-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 9px;
+  min-height: 26px;
+}
+
+.section-header-row--split {
+  align-items: center;
+}
+
+.section-header-row h3,
+.section-inline-label {
+  margin: 0;
+  line-height: 1.15;
+}
+
+.panel-left .section-inline-label {
+  flex: 0 0 76px;
+  width: 76px;
+}
+
+.section-header-row--split .section-header-control,
+.section-header-row--split select {
+  flex: 1;
+  min-width: 0;
+}
+
+.section-header-row--split select {
+  flex: 0 1 auto;
+  max-width: 110px;
+  padding: 2px 8px;
+}
+
+.toggle-switch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  position: relative;
+  background: var(--sg-input-bg);
+  border: 1px solid var(--sg-border-control-strong);
+  border-radius: 5px;
+  padding: 2px;
+  gap: 0;
+}
+
+.panel-left .toggle-switch--panel {
+  width: 100%;
+}
+
+.toggle-switch-indicator {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc(50% - 2px);
+  background: var(--sg-accent);
+  border: 1px solid var(--sg-accent-border);
+  border-radius: 4px;
+  transition: transform 0.2s ease;
+  pointer-events: none;
+}
+
+.toggle-switch[data-active="projection"] .toggle-switch-indicator {
+  transform: translateX(calc(100% + 2px));
+}
+
+.toggle-switch button {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: transparent;
+  color: var(--sg-text-muted);
+  padding: 6px 10px;
+  font-size: var(--sg-font-size-xs);
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.toggle-switch button.active {
+  background: transparent;
+  border: none;
+  color: var(--sg-text-white);
+}
+
 .btn-row {
   display: flex;
   flex-wrap: wrap;

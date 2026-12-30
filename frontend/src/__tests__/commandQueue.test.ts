@@ -32,6 +32,7 @@ function fakeSnapshot(gen: number, nodeCount = 10): GraphSnapshot {
       bpmMax: 300,
       custom: [],
       hierarchyTagIds: [],
+      hierarchyFilterModes: {},
       sessionId: null,
     },
     densityNote: "",

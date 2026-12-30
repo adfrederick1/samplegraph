@@ -5,7 +5,7 @@
 .preset-list {
   list-style: none;
   padding: 0;
-  margin: 8px 0 0;
+  margin: var(--sg-panel-block-gap) 0 0;
   font-size: var(--sg-font-size-xs);
 }
 
@@ -24,8 +24,12 @@
 .preset-save-row {
   display: flex;
   gap: 4px;
-  margin-top: 8px;
+  margin-top: var(--sg-panel-block-gap);
   align-items: center;
+}
+
+.preset-actions {
+  margin-top: var(--sg-panel-block-gap);
 }
 
 .preset-save-row input[type="text"] {

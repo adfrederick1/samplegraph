@@ -68,7 +68,7 @@ export function PresetSelector({ presets, onPresetsReload, currentConfig, onAppl
         </ul>
       )}
       {!saving ? (
-        <button type="button" onClick={() => setSaving(true)} style={{ marginTop: 8 }}>
+        <button type="button" className="preset-actions" onClick={() => setSaving(true)}>
           Save Current as Preset
         </button>
       ) : (

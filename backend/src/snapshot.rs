@@ -78,6 +78,7 @@ impl AppState {
             &canonical,
             &self.view.filters,
             &children_map,
+            &hierarchy,
         );
 
         self.graph_generation += 1;

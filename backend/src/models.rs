@@ -129,6 +129,9 @@ pub struct GraphFilters {
     pub bpm_max: i64,
     pub custom: Vec<MetadataFilter>,
     pub hierarchy_tag_ids: Vec<String>,
+    /// Per-dimension hierarchy match mode: "any" (OR), "all" (AND), "none" (NOT). Omitted dimensions default to "any".
+    #[serde(default)]
+    pub hierarchy_filter_modes: std::collections::HashMap<String, String>,
     pub session_id: Option<i64>,
 }
 
@@ -142,6 +145,7 @@ impl Default for GraphFilters {
             bpm_max: crate::config::bpm_max(),
             custom: vec![],
             hierarchy_tag_ids: vec![],
+            hierarchy_filter_modes: std::collections::HashMap::new(),
             session_id: None,
         }
     }

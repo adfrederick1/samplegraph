@@ -8,13 +8,15 @@ import {
   isHierarchyIndeterminate,
   toggleHierarchySelection,
 } from "../lib/hierarchy";
-import type { HierarchyNodeRecord } from "../types";
+import type { HierarchyFilterMode, HierarchyNodeRecord } from "../types";
 
 interface Props {
   nodes: HierarchyNodeRecord[];
   childrenMap: Map<string, string[]>;
   selectedIds: string[];
   onChange: (ids: string[]) => void;
+  filterModes: Partial<Record<string, HierarchyFilterMode>>;
+  onFilterModeChange: (dimension: string, mode: HierarchyFilterMode) => void;
   children?: ReactNode;
 }
 
@@ -91,6 +93,8 @@ export function HierarchicalFilter({
   childrenMap,
   selectedIds,
   onChange,
+  filterModes,
+  onFilterModeChange,
   children,
 }: Props) {
   const [openDims, setOpenDims] = useState<Set<string>>(() => new Set());
@@ -128,6 +132,21 @@ export function HierarchicalFilter({
               setOpenDims(next);
             }}
           >
+            <label className="hierarchy-mode-row">
+              Match tags
+              <select
+                value={filterModes[dim] ?? "any"}
+                onChange={(e) =>
+                  onFilterModeChange(dim, e.target.value as HierarchyFilterMode)
+                }
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <option value="any">Any (OR)</option>
+                <option value="all">All (AND)</option>
+                <option value="none">None (NOT)</option>
+              </select>
+            </label>
             <DimTree
               dimNodes={dimNodes}
               selected={selected}

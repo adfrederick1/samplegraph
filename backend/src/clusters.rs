@@ -5,6 +5,23 @@ struct UnionFind {
     parent: HashMap<i64, i64>,
 }
 
+fn title_case(s: &str) -> String {
+    s.split_whitespace()
+        .map(|word| {
+            let upper = word.to_uppercase();
+            if matches!(upper.as_str(), "EDM" | "RNB" | "BPM" | "DJ" | "FX") {
+                return upper;
+            }
+            let mut chars = word.chars();
+            match chars.next() {
+                Some(c) => c.to_uppercase().to_string() + &chars.as_str().to_lowercase(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 impl UnionFind {
     fn find(&mut self, x: i64) -> i64 {
         self.parent.entry(x).or_insert(x);
@@ -108,10 +125,22 @@ pub fn compute_cluster_labels(
         }
         labels.push(ClusterLabel {
             id: label_id,
-            label: best_label,
+            label: title_case(&best_label),
             node_ids: ids,
         });
         label_id += 1;
     }
     labels
+}
+
+#[cfg(test)]
+mod tests {
+    use super::title_case;
+
+    #[test]
+    fn title_case_genre_acronyms_and_words() {
+        assert_eq!(title_case("edm"), "EDM");
+        assert_eq!(title_case("hyperpop"), "Hyperpop");
+        assert_eq!(title_case("tech house"), "Tech House");
+    }
 }
