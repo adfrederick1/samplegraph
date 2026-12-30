@@ -24,7 +24,8 @@ tauri = { version = "2.13.1", features = [] }
 tauri-plugin-log = "2"
 tauri-plugin-fs = "2"
 rusqlite = { version = "0.32", features = ["bundled"] }
-rodio = { version = "0.19", default-features = false, features = ["wav", "mp3", "flac"] }
+rodio = { version = "0.19", default-features = false, features = ["wav", "mp3", "flac", "vorbis"] }
+symphonia = { version = "0.5", default-features = false, features = ["aiff", "pcm"] }
 thiserror = "2"
 rand = "0.8"
 dirs = "6"

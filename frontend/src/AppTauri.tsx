@@ -12,6 +12,14 @@ import { createCommandQueue } from "./lib/commandQueue";
 import { StatsPanel } from "./components/StatsPanel";
 import { bridge } from "./lib/bridge";
 import { createDevApi, exportGraphPngViaBridge } from "./lib/devApi";
+import {
+  type ArrowDirection,
+  hasNoModifiers,
+  isGraphShortcutTarget,
+  pickNeighborInDirection,
+  presetIndexFromDigitKey,
+  spaceToggleAction,
+} from "./lib/keyboardShortcuts";
 import { togglePerfEnabled } from "./lib/perf";
 import type {
   ColorBy,
@@ -19,7 +27,9 @@ import type {
   EdgeType,
   GraphData,
   GraphFilters,
+  GraphLink,
   GraphNode,
+  GraphPreset,
   GraphPresetConfig,
   GraphSnapshot,
   HierarchyNodeRecord,
@@ -72,12 +82,16 @@ export default function AppTauri() {
   const [playingId, setPlayingId] = useState<number | null>(null);
   const [playError, setPlayError] = useState<string | null>(null);
   const [hovered, setHovered] = useState<GraphNode | null>(null);
+  const [presets, setPresets] = useState<GraphPreset[]>([]);
+  const [navArrow, setNavArrow] = useState<{ from: GraphNode; to: GraphNode } | null>(null);
 
   const [redrawCounter, setRedrawCounter] = useState(0);
   const suppressClickRef = useRef(false);
   const clickSeqRef = useRef(0);
   const playingIdRef = useRef<number | null>(null);
+  const selectedIdRef = useRef<number | null>(null);
   const graphApiRef = useRef<ForceGraphMethods<GraphNode, object> | undefined>(undefined);
+  selectedIdRef.current = selectedId;
 
   // Stable graph data ref: persists D3 node positions across renders.
   const stableGraphRef = useRef<{
@@ -120,13 +134,65 @@ export default function AppTauri() {
     [],
   );
 
+  const reloadPresets = useCallback(async () => {
+    try {
+      setPresets(await bridge.getPresets());
+    } catch {
+      setPresets([]);
+    }
+  }, []);
+
+  const playNodeById = useCallback((id: number) => {
+    setHovered(null);
+    setSelectedId(id);
+    setMultiSelectedIds([id]);
+    setPlayError(null);
+    const seq = ++clickSeqRef.current;
+    bridge
+      .clickNode(id)
+      .then((r) => {
+        if (clickSeqRef.current !== seq) return;
+        setPlayingId(r.snapshot.playingId);
+        playingIdRef.current = r.snapshot.playingId;
+        setPlayError(r.snapshot.playError);
+      })
+      .catch((e) => {
+        if (clickSeqRef.current !== seq) return;
+        setPlayError(e instanceof Error ? e.message : "playback error");
+      });
+  }, []);
+
+  const flyCameraToNode = useCallback((node: GraphNode) => {
+    const g = graphApiRef.current;
+    if (!g) return;
+    const cam = g.camera();
+    if (!cam) return;
+    const n = node as GraphNode & { x?: number; y?: number; z?: number };
+    const tx = n.x ?? 0;
+    const ty = n.y ?? 0;
+    const tz = n.z ?? 0;
+    // Keep the same relative offset the camera currently has from its lookAt
+    const camPos = cam.position;
+    const ctrl = g.controls() as { target?: { x: number; y: number; z: number } } | undefined;
+    const lookAt = ctrl?.target ?? { x: 0, y: 0, z: 0 };
+    const dx = camPos.x - lookAt.x;
+    const dy = camPos.y - lookAt.y;
+    const dz = camPos.z - lookAt.z;
+    g.cameraPosition(
+      { x: tx + dx, y: ty + dy, z: tz + dz },
+      { x: tx, y: ty, z: tz },
+      800,
+    );
+  }, []);
+
   // --- Initial load ---
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const presets = await bridge.getPresets();
-        const def = presets.find((p) => p.is_default);
+        const presetList = await bridge.getPresets();
+        if (!cancelled) setPresets(presetList);
+        const def = presetList.find((p) => p.is_default);
         const s = def
           ? await bridge.applyPreset(def.config)
           : await bridge.getGraphSnapshot();
@@ -152,6 +218,7 @@ export default function AppTauri() {
     playingIdRef.current = null;
     setPlayError(null);
     setHovered(null);
+    setNavArrow(null);
     suppressClickRef.current = false;
     // Force-recover orbit controls from any stuck state
     const g = graphApiRef.current;
@@ -165,19 +232,73 @@ export default function AppTauri() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         clearSelection();
+        return;
       }
       if (e.key.toLowerCase() === "p" && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
         togglePerfEnabled();
+        return;
       }
       if (e.key.toLowerCase() === "s" && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
         void exportPng().then((path) => {
           if (import.meta.env.DEV) console.log("[SG] screenshot:", path);
         });
+        return;
+      }
+
+      if (!isGraphShortcutTarget(document.activeElement)) return;
+      if (!hasNoModifiers(e)) return;
+
+      if (e.key === " ") {
+        const action = spaceToggleAction(selectedIdRef.current, playingIdRef.current);
+        if (action === "none") return;
+        e.preventDefault();
+        if (action === "stop") {
+          clearSelection();
+        } else {
+          const id = selectedIdRef.current;
+          if (id != null) playNodeById(id);
+        }
+        return;
+      }
+
+      const presetIdx = presetIndexFromDigitKey(e.key);
+      if (presetIdx != null) {
+        const preset = presets[presetIdx];
+        if (!preset) return;
+        e.preventDefault();
+        enqueueOp(() => bridge.applyPreset(preset.config));
+        return;
+      }
+
+      const arrows: ArrowDirection[] = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+      if (arrows.includes(e.key as ArrowDirection)) {
+        const sid = selectedIdRef.current;
+        const stable = stableGraphRef.current;
+        const g = graphApiRef.current;
+        if (sid == null || !stable || !g) return;
+        const camera = g.camera();
+        if (!camera) return;
+        const fromNode = stable.nodeMap.get(sid);
+        const neighbor = pickNeighborInDirection(
+          sid,
+          stable.data.links,
+          stable.nodeMap,
+          camera,
+          e.key as ArrowDirection,
+        );
+        if (!neighbor) return;
+        e.preventDefault();
+        if (fromNode) {
+          setNavArrow({ from: fromNode, to: neighbor });
+          setTimeout(() => setNavArrow(null), 1200);
+        }
+        playNodeById(neighbor.id);
+        flyCameraToNode(neighbor);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [exportPng, clearSelection]);
+  }, [exportPng, clearSelection, playNodeById, flyCameraToNode, enqueueOp, presets]);
 
   // --- Global window APIs ---
   useEffect(() => {
@@ -408,6 +529,7 @@ export default function AppTauri() {
                 layoutMode={snapshot.layoutMode as LayoutMode}
                 precomputedLayout={snapshot.layoutMode === "projection"}
                 onGraphReady={(api) => { graphApiRef.current = api; }}
+                navArrow={navArrow}
               />
             </GraphErrorBoundary>
           </div>
@@ -423,6 +545,8 @@ export default function AppTauri() {
             }}
             legend={snapshot.legend}
             densityNote={snapshot.densityNote}
+            presets={presets}
+            onPresetsReload={reloadPresets}
             presetConfig={presetConfig}
             onApplyPreset={(cfg) => {
               enqueueOp(() => bridge.applyPreset(cfg));

@@ -1,30 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 
 import { bridge } from "../lib/bridge";
 import type { GraphPreset, GraphPresetConfig } from "../types";
 
 
 interface Props {
+  presets: GraphPreset[];
+  onPresetsReload: () => Promise<void>;
   currentConfig: GraphPresetConfig;
   onApply: (config: GraphPresetConfig) => void;
 }
 
-export function PresetSelector({ currentConfig, onApply }: Props) {
-  const [presets, setPresets] = useState<GraphPreset[]>([]);
+export function PresetSelector({ presets, onPresetsReload, currentConfig, onApply }: Props) {
   const [saving, setSaving] = useState(false);
   const [presetName, setPresetName] = useState("");
-
-  const reload = useCallback(async () => {
-    try {
-      setPresets(await bridge.getPresets());
-    } catch {
-      setPresets([]);
-    }
-  }, []);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
 
   const saveCurrent = async () => {
     const name = presetName.trim();
@@ -32,13 +21,13 @@ export function PresetSelector({ currentConfig, onApply }: Props) {
     await bridge.savePreset(name, currentConfig, false);
     setPresetName("");
     setSaving(false);
-    await reload();
+    await onPresetsReload();
   };
 
   const deletePreset = async (id: number, e: React.MouseEvent) => {
     e.stopPropagation();
     await bridge.deletePreset(id);
-    await reload();
+    await onPresetsReload();
   };
 
   return (

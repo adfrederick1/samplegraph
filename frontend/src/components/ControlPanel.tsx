@@ -3,6 +3,7 @@ import { EDGE_TYPES } from "../lib/constants";
 import type {
   ColorBy,
   EdgeType,
+  GraphPreset,
   GraphPresetConfig,
   LayoutMode,
   LegendEntry,
@@ -15,6 +16,8 @@ interface Props {
   onToggleEdge: (t: EdgeType) => void;
   legend: LegendEntry[];
   densityNote: string;
+  presets: GraphPreset[];
+  onPresetsReload: () => Promise<void>;
   presetConfig: GraphPresetConfig;
   onApplyPreset: (config: GraphPresetConfig) => void;
   layoutMode: LayoutMode;
@@ -28,6 +31,8 @@ export function ControlPanel({
   onToggleEdge,
   legend,
   densityNote,
+  presets,
+  onPresetsReload,
   presetConfig,
   onApplyPreset,
   layoutMode,
@@ -37,7 +42,12 @@ export function ControlPanel({
   return (
     <div className="panel panel-left">
       <h2>SampleGraph</h2>
-      <PresetSelector currentConfig={presetConfig} onApply={onApplyPreset} />
+      <PresetSelector
+        presets={presets}
+        onPresetsReload={onPresetsReload}
+        currentConfig={presetConfig}
+        onApply={onApplyPreset}
+      />
       <section>
         <h3>Color By</h3>
         <label className="row">

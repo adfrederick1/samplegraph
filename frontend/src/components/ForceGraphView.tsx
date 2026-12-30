@@ -86,6 +86,8 @@ interface Props {
   /** Bumps when Rust rebuilds graph structure (edges, filters, layout). */
   graphGeneration?: number;
   onGraphReady?: (api: ForceGraphMethods<GraphNode, object> | undefined) => void;
+  /** Arrow navigation indicator: animated arrow from one node to another. */
+  navArrow?: { from: GraphNode; to: GraphNode } | null;
 }
 
 export function ForceGraphView({
@@ -106,6 +108,7 @@ export function ForceGraphView({
   precomputedLayout = false,
   graphGeneration: _graphGeneration = 0,
   onGraphReady,
+  navArrow,
 }: Props) {
   const ref = useRef<ForceGraphMethods<GraphNode, object> | undefined>(undefined);
   const labelsRef = useRef<THREE.Group | null>(null);
@@ -548,6 +551,121 @@ export function ForceGraphView({
       }
     });
   }, [playingId]);
+
+  // Navigation arrow: animated arrow+trail from one node to another
+  useEffect(() => {
+    const g = ref.current;
+    if (!g || !navArrow) return;
+    const scene = g.scene();
+    const group = new THREE.Group();
+    group.name = "sg-nav-arrow";
+
+    const fNode = navArrow.from as GraphNode & { x?: number; y?: number; z?: number };
+    const tNode = navArrow.to as GraphNode & { x?: number; y?: number; z?: number };
+    const from = new THREE.Vector3(fNode.x ?? 0, fNode.y ?? 0, fNode.z ?? 0);
+    const to = new THREE.Vector3(tNode.x ?? 0, tNode.y ?? 0, tNode.z ?? 0);
+    const dir = to.clone().sub(from);
+    const length = dir.length();
+    if (length < 0.01) return;
+
+    // Trail line
+    const trailGeo = new THREE.BufferGeometry().setFromPoints([from, to]);
+    const trailMat = new THREE.LineBasicMaterial({
+      color: 0xffe9a8,
+      transparent: true,
+      opacity: 0.6,
+    });
+    const trail = new THREE.Line(trailGeo, trailMat);
+    group.add(trail);
+
+    // Arrow cone at destination
+    const coneGeo = new THREE.ConeGeometry(2.5, 8, 8);
+    const coneMat = new THREE.MeshBasicMaterial({
+      color: 0xffe9a8,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const cone = new THREE.Mesh(coneGeo, coneMat);
+    cone.position.copy(to);
+    cone.quaternion.setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      dir.clone().normalize(),
+    );
+    // Offset the cone back a bit so it points at the target node
+    cone.position.addScaledVector(dir.clone().normalize(), -6);
+    group.add(cone);
+
+    // Animated particle traveling along the edge
+    const dotGeo = new THREE.SphereGeometry(1.5, 8, 8);
+    const dotMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 1.0,
+    });
+    const dot = new THREE.Mesh(dotGeo, dotMat);
+    group.add(dot);
+
+    scene.add(group);
+
+    // Animate: particle slides from -> to, then whole group fades out
+    const duration = 800;
+    const fadeOut = 400;
+    const start = performance.now();
+    let raf = 0;
+
+    const tick = () => {
+      const elapsed = performance.now() - start;
+
+      if (elapsed < duration) {
+        // Slide particle along the edge
+        const t = Math.min(elapsed / duration, 1);
+        const eased = t * t * (3 - 2 * t); // smoothstep
+        dot.position.lerpVectors(from, to, eased);
+        dot.material.opacity = 1.0;
+      } else if (elapsed < duration + fadeOut) {
+        // Fade everything out
+        dot.position.copy(to);
+        const fadeT = (elapsed - duration) / fadeOut;
+        const alpha = 1 - fadeT;
+        trailMat.opacity = 0.6 * alpha;
+        coneMat.opacity = 0.9 * alpha;
+        dotMat.opacity = alpha;
+      } else {
+        // Cleanup
+        scene.remove(group);
+        group.traverse((obj) => {
+          if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
+            obj.geometry.dispose();
+            if (Array.isArray(obj.material)) {
+              obj.material.forEach((m) => m.dispose());
+            } else {
+              obj.material.dispose();
+            }
+          }
+        });
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      if (scene.getObjectByName("sg-nav-arrow")) {
+        scene.remove(group);
+      }
+      group.traverse((obj) => {
+        if (obj instanceof THREE.Mesh || obj instanceof THREE.Line) {
+          obj.geometry.dispose();
+          if (Array.isArray(obj.material)) {
+            obj.material.forEach((m) => m.dispose());
+          } else {
+            obj.material.dispose();
+          }
+        }
+      });
+    };
+  }, [navArrow]);
 
   return (
     <>
