@@ -18,3 +18,4 @@
 | 14 | [14_hover_prefetch_progressive_panel.md](14_hover_prefetch_progressive_panel.md) | Hover prefetch + LRU cache + flushSync skeleton for progressive panel |
 | 15 | [15_onnx_inference_pipeline.md](15_onnx_inference_pipeline.md) | ONNX Runtime ingest pipeline, export tooling, Rust inference, incremental PCA |
 | 16 | [16_staged_progress_ux.md](16_staged_progress_ux.md) | Staged import progress bar with benchmark-calibrated stage weights |
+| 17 | [17_onnx_bundle_in_app_resources.md](17_onnx_bundle_in_app_resources.md) | Ship ONNX weights inside Tauri app Resources for release inference |

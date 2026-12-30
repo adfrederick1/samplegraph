@@ -94,11 +94,42 @@ pub fn models_onnx_dir() -> PathBuf {
     if let Ok(dir) = env::var("SAMPLEGRAPH_ONNX_DIR") {
         return PathBuf::from(dir);
     }
+    if !cfg!(debug_assertions) {
+        if let Some(dir) = bundled_onnx_dir() {
+            return dir;
+        }
+    }
+    repo_models_onnx_dir()
+}
+
+fn repo_models_onnx_dir() -> PathBuf {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     manifest
         .parent()
         .map(|p| p.join("models/onnx"))
         .unwrap_or_else(|| manifest.join("models/onnx"))
+}
+
+/// macOS `.app/Contents/Resources/models/onnx` (see Tauri `bundle.resources`).
+fn bundled_onnx_dir() -> Option<PathBuf> {
+    env::current_exe()
+        .ok()
+        .as_deref()
+        .and_then(bundled_onnx_dir_for_exe)
+}
+
+fn bundled_onnx_dir_for_exe(exe: &std::path::Path) -> Option<PathBuf> {
+    let macos = exe.parent()?;
+    let contents = macos.parent()?;
+    if contents.file_name().and_then(|n| n.to_str()) != Some("Contents") {
+        return None;
+    }
+    let resources = contents.join("Resources/models/onnx");
+    if resources.is_dir() {
+        Some(resources)
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -135,5 +166,21 @@ mod tests {
             }
         }
         None
+    }
+
+    #[test]
+    fn bundled_onnx_dir_from_app_layout() {
+        let root = tempdir().unwrap();
+        let app = root.path().join("SampleGraph.app/Contents/MacOS");
+        fs::create_dir_all(&app).unwrap();
+        let onnx = root
+            .path()
+            .join("SampleGraph.app/Contents/Resources/models/onnx");
+        fs::create_dir_all(&onnx).unwrap();
+        let exe = app.join("samplegraph");
+        fs::write(&exe, b"").unwrap();
+
+        let resolved = super::bundled_onnx_dir_for_exe(&exe).expect("bundled onnx dir");
+        assert_eq!(resolved, onnx);
     }
 }

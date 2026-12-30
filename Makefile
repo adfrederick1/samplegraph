@@ -1,4 +1,4 @@
-.PHONY: dev dev-frontend dev-tauri build test test-ml test-frontend lint clean install-ml embed train evaluate test-ml gate-a gate-b gate-c gate-d smoke rust-test rust-clippy
+.PHONY: dev dev-frontend dev-tauri build build-unsigned build-signed test test-ml test-frontend lint clean install-ml embed train evaluate test-ml gate-a gate-b gate-c gate-d smoke rust-test rust-clippy
 
 # Tauri desktop app (Rust state + Vite UI)
 dev: dev-tauri
@@ -45,10 +45,17 @@ icons:
 	./scripts/generate-app-icons.sh
 
 # Production desktop app (.app / .dmg on macOS, under backend/target/release/bundle/)
-build:
+build: build-unsigned
+
+build-unsigned:
 	npm install
 	cd frontend && npm install
 	npm run build:tauri
+
+# Signed + notarized release (Developer ID). Set vars in .env (see .env.example).
+build-signed:
+	@test -f .env || (echo "Create .env from .env.example with Apple signing vars" && exit 1)
+	bash -lc 'set -a && source .env && set +a && $(MAKE) build-unsigned'
 
 # Run all tests
 test: test-ml-pkg test-frontend rust-test

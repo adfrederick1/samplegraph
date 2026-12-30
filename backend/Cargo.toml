@@ -7,6 +7,14 @@ edition = "2021"
 rust-version = "1.77"
 default-run = "samplegraph"
 
+[features]
+devtools = ["tauri/devtools"]
+
+[profile.release]
+lto = true
+strip = "symbols"
+codegen-units = 1
+
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]

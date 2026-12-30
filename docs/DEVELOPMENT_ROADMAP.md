@@ -22,23 +22,20 @@ presets). As sounds are ingested, we will compute embeddings and PCA for sonic s
 
 ### 1. Distribution binary (all runtime components)
 
-- [ ] **Release build artifact**: `make build` produces installable `.app` /
-  `.dmg` under `backend/target/release/bundle/`; document consumer install
-  in [RUNNING.md](RUNNING.md) or a short `DISTRIBUTION.md`.
-- [ ] **ONNX models at runtime**: Today `models_onnx_dir()` points at the
-  developer repo path baked in at compile time. Resolve for release: bundle
-  under the app resource dir and/or
-  `~/Library/Application Support/SampleGraph/models/onnx`, with
-  `SAMPLEGRAPH_ONNX_DIR` override. See [ADR 15](adr/15_onnx_inference_pipeline.md).
-- [ ] **Ship or stage model weights**: CLAP ONNX + preprocess JSON + classifier
-  heads (~hundreds of MB). Either bundle in the installer, first-run download
-  with progress, or a one-time “ML components” package documented for beta
-  testers.
-- [ ] **Production shell settings**: disable Tauri devtools in release;
-  version/build identifier suitable for updates.
-- [ ] **Gatekeeper**: Developer ID sign + notarize for frictionless open (beta
-  can ship unsigned with “Right-click → Open” called out in install notes).
-- [ ] **Architecture**: ship **Apple Silicon** build for beta; universal
+- [x] **Release build artifact**: `make build` produces installable `.app` /
+  `.dmg` under `backend/target/release/bundle/`; consumer install in
+  [DISTRIBUTION.md](DISTRIBUTION.md).
+- [x] **ONNX models at runtime**: Release resolves bundled
+  `Contents/Resources/models/onnx/`; dev uses repo path; `SAMPLEGRAPH_ONNX_DIR`
+  override. See [ADR 15](adr/15_onnx_inference_pipeline.md),
+  [ADR 17](adr/17_onnx_bundle_in_app_resources.md).
+- [x] **Ship model weights**: CLAP ONNX + preprocess JSON + classifier
+  heads (~hundreds of MB). Bundled via Tauri `bundle.resources`.
+- [x] **Production shell settings**: Tauri devtools off in release (`make dev`
+  uses `--features devtools`); version id `com.samplegraph` in Tauri config.
+- [x] **Gatekeeper**: `make build-signed` + `.env.example` for Developer ID sign +
+  notarize; unsigned `make build` documented in [DISTRIBUTION.md](DISTRIBUTION.md).
+- [x] **Architecture**: ship **Apple Silicon** build for beta; universal
   (Intel + ARM) and Windows are post-MVP unless explicitly prioritized.
 
 ### 2. First-run library population (Splice or drag-in)
@@ -80,6 +77,10 @@ presets). As sounds are ingested, we will compute embeddings and PCA for sonic s
 - [ ] **Docs alignment**: [README.md](../README.md) matches shipped behavior
   (no claims for semantic text search, hover preview, or runtime Essentia).
 - [ ] **Cmd+F**: focus search bar ([BUGS.md](BUGS.md) / keyboard backlog).
+- [ ] **Node selection**: for nearest sounds, have preview and go to sound buttons
+  and show the waveform of the sound.
+- [ ] **Arrow key selection**: Up and down arrow key presses should not select
+  new nodes but preview the closest sounds. Enter should go to that sound and select
 
 ### 5. Explicitly out of scope for MVP/beta
 

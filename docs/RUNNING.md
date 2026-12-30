@@ -33,6 +33,7 @@ make build
 ```
 
 Produces a desktop bundle under `backend/target/release/bundle/`.
+For signing, notarization, and tester install steps, see [DISTRIBUTION.md](DISTRIBUTION.md).
 
 ## Running Tests
 

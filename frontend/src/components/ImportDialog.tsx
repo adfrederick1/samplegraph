@@ -13,7 +13,6 @@ export function ImportDialog({ paths, onClose }: Props) {
   const [percent, setPercent] = useState(0);
   const [label, setLabel] = useState("Reading audio files...");
   const [done, setDone] = useState(false);
-  const [added, setAdded] = useState(0);
   const [errors, setErrors] = useState<string[]>([]);
   const targetRef = useRef(0);
   const mountedRef = useRef(true);
@@ -51,7 +50,6 @@ export function ImportDialog({ paths, onClose }: Props) {
         }
         targetRef.current = 100;
         setPercent(100);
-        setAdded(result.addedCount);
         setErrors(result.errors);
         setLabel(`Added ${result.addedCount} samples to your graph`);
         setDone(true);
