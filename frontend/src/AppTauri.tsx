@@ -6,6 +6,7 @@ import { ControlPanel } from "./components/ControlPanel";
 import { FilterBar } from "./components/FilterBar";
 import { ForceGraphView } from "./components/ForceGraphView";
 import { GraphErrorBoundary } from "./components/GraphErrorBoundary";
+import { GraphLoadingOverlay } from "./components/GraphLoadingOverlay";
 import { ImportDialog } from "./components/ImportDialog";
 import { SampleDetailPanel } from "./components/SampleDetailPanel";
 import { ProfilerHud } from "./components/ProfilerHud";
@@ -24,6 +25,7 @@ import {
   spaceToggleAction,
 } from "./lib/keyboardShortcuts";
 import { buildClearFiltersPatch } from "./lib/graphFilters";
+import { shouldShowGraphLoadingOverlay } from "./lib/graphLoadingState";
 import { togglePerfEnabled } from "./lib/perf";
 import type {
   ColorBy,
@@ -80,6 +82,9 @@ export default function AppTauri() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [rebuilding, setRebuilding] = useState(false);
+  const [graphReady, setGraphReady] = useState(false);
+  const [introSweepSignal, setIntroSweepSignal] = useState(0);
+  const graphReadyRef = useRef(false);
 
   // --- Selection state (cheap, local) ---
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -181,8 +186,18 @@ export default function AppTauri() {
 
   // --- Helpers ---
 
+  const appliedGenerationRef = useRef<number | null>(null);
+
   /** Replace the snapshot (structural change). Resets selection. */
   const applySnapshot = useCallback((s: GraphSnapshot) => {
+    if (
+      appliedGenerationRef.current !== null &&
+      appliedGenerationRef.current !== s.graphGeneration
+    ) {
+      graphReadyRef.current = false;
+      setGraphReady(false);
+    }
+    appliedGenerationRef.current = s.graphGeneration;
     setSnapshot(s);
     setSelectedId(s.selection.selectedId);
     setMultiSelectedIds(s.selection.selectedIds);
@@ -203,13 +218,28 @@ export default function AppTauri() {
     }),
   );
 
+  const beginGraphReloadVisual = useCallback(() => {
+    graphReadyRef.current = false;
+    setGraphReady(false);
+    setRebuilding(true);
+  }, []);
+
   /** Enqueue a structural op (filter, edge, layout, preset change). */
   const enqueueOp = useCallback(
     (op: () => Promise<GraphSnapshot>) => {
+      flushSync(beginGraphReloadVisual);
       queueRef.current.enqueue(op);
     },
-    [],
+    [beginGraphReloadVisual],
   );
+
+  const triggerGraphRedraw = useCallback(() => {
+    flushSync(() => {
+      graphReadyRef.current = false;
+      setGraphReady(false);
+    });
+    setRedrawCounter((c) => c + 1);
+  }, []);
 
   const reloadPresets = useCallback(async () => {
     try {
@@ -710,141 +740,163 @@ export default function AppTauri() {
     enqueueOp(() => bridge.getGraphSnapshot());
   }, [enqueueOp]);
 
-  // --- Render ---
-  if (loading) {
-    return (
-      <>
-        <div className="graph-status">Loading graph...</div>
-        <ProfilerHud />
-      </>
-    );
-  }
-  if (loadError) {
-    return (
-      <>
-        <div className="graph-status error">{loadError}</div>
-        <ProfilerHud />
-      </>
-    );
-  }
-  if (!snapshot || !graphData || !presetConfig) {
-    return (
-      <>
-        <div className="graph-status">No graph data</div>
-        <ProfilerHud />
-      </>
-    );
-  }
+  const handleGraphError = useCallback(() => {
+    graphReadyRef.current = true;
+    setGraphReady(true);
+  }, []);
 
-  const selectedNode = selectedId != null
+  const markGraphCanvasReady = useCallback(
+    (api?: ForceGraphMethods<GraphNode, object> | undefined) => {
+      if (api) graphApiRef.current = api;
+      if (!graphReadyRef.current) {
+        graphReadyRef.current = true;
+        setIntroSweepSignal((n) => n + 1);
+      }
+      setGraphReady(true);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const nodeCount = snapshot?.nodes.length ?? 0;
+    if (loading || rebuilding || nodeCount === 0 || graphReady) return;
+    const timer = window.setTimeout(() => markGraphCanvasReady(), 8000);
+    return () => window.clearTimeout(timer);
+  }, [
+    loading,
+    rebuilding,
+    graphReady,
+    snapshot?.nodes.length,
+    snapshot?.graphGeneration,
+    markGraphCanvasReady,
+  ]);
+
+  // --- Render ---
+  const dataReady = !loading && !loadError && snapshot && graphData && presetConfig;
+
+  const selectedNode = dataReady && selectedId != null
     ? snapshot.nodes.find((n) => n.id === selectedId) ?? null
     : null;
-  const infoNode = panelNodeOverride ?? hovered ?? selectedNode;
+  const infoNode = dataReady
+    ? panelNodeOverride ?? hovered ?? selectedNode
+    : null;
 
-  const hasVisibleNodes = snapshot.nodes.length > 0;
+  const hasVisibleNodes = snapshot ? snapshot.nodes.length > 0 : false;
+
+  const graphLoadingOverlayActive =
+    loading || shouldShowGraphLoadingOverlay(rebuilding, hasVisibleNodes, graphReady);
 
   return (
     <>
-      <div className={`graph-shell${isDraggingOver ? " graph-shell-dragover" : ""}`}>
-        {rebuilding ? <div className="rebuilding-overlay">Rebuilding graph...</div> : null}
-        {hasVisibleNodes ? (
-          <GraphErrorBoundary>
-            <ForceGraphView
-              key={`${snapshot.layoutMode}-${snapshot.graphGeneration}-${redrawCounter}`}
-              graphGeneration={snapshot.graphGeneration}
-              graphData={graphData}
-              colorBy={snapshot.colorBy}
-              onHover={onHover}
-              onNodeClick={handleNodeClick}
-              onBackgroundClick={handleBackgroundClick}
-              onContextMenu={clearSelection}
-              playingId={playingId}
-              clusterLabels={snapshot.clusterLabels}
-              selectedIds={selectedIds}
-              suppressClickRef={suppressClickRef}
-              onSamplesDragged={(ids) => void bridge.recordDragToSession(ids)}
-              onDragComplete={handleDragToDawComplete}
-              colorContext={colorContext}
-              layoutMode={snapshot.layoutMode as LayoutMode}
-              precomputedLayout={snapshot.layoutMode === "projection"}
-              onGraphReady={(api) => { graphApiRef.current = api; }}
-              navArrow={navArrow}
-            />
-          </GraphErrorBoundary>
-        ) : (
-          <div className="graph-empty-filters">
-            <p>No samples match current filters</p>
-            <button
-              type="button"
-              onClick={() => applyFilters(buildClearFiltersPatch())}
-            >
-              Clear filters
-            </button>
+      {loadError ? (
+        <div className="graph-status error">{loadError}</div>
+      ) : null}
+      {dataReady ? (
+        <>
+          <div className={`graph-shell${isDraggingOver ? " graph-shell-dragover" : ""}`}>
+            {hasVisibleNodes ? (
+              <GraphErrorBoundary onError={handleGraphError}>
+                <ForceGraphView
+                  key={`${snapshot.layoutMode}-${snapshot.graphGeneration}-${redrawCounter}`}
+                  graphGeneration={snapshot.graphGeneration}
+                  graphData={graphData}
+                  colorBy={snapshot.colorBy}
+                  onHover={onHover}
+                  onNodeClick={handleNodeClick}
+                  onBackgroundClick={handleBackgroundClick}
+                  onContextMenu={clearSelection}
+                  playingId={playingId}
+                  clusterLabels={snapshot.clusterLabels}
+                  selectedIds={selectedIds}
+                  suppressClickRef={suppressClickRef}
+                  onSamplesDragged={(ids) => void bridge.recordDragToSession(ids)}
+                  onDragComplete={handleDragToDawComplete}
+                  colorContext={colorContext}
+                  layoutMode={snapshot.layoutMode as LayoutMode}
+                  precomputedLayout={snapshot.layoutMode === "projection"}
+                  onGraphReady={markGraphCanvasReady}
+                  onLayoutSettled={() => markGraphCanvasReady()}
+                  introSweepSignal={introSweepSignal}
+                  navArrow={navArrow}
+                />
+              </GraphErrorBoundary>
+            ) : (
+              <div className="graph-empty-filters">
+                <p>No samples match current filters</p>
+                <button
+                  type="button"
+                  onClick={() => applyFilters(buildClearFiltersPatch())}
+                >
+                  Clear filters
+                </button>
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      <ControlPanel
-        colorBy={snapshot.colorBy}
-        onColorBy={(c: ColorBy) => {
-          enqueueOp(() => bridge.setColorBy(c));
-        }}
-        activeEdges={snapshot.activeEdges}
-        onToggleEdge={(t: EdgeType) => {
-          const next = { ...snapshot.activeEdges, [t]: !snapshot.activeEdges[t] };
-          enqueueOp(() => bridge.setActiveEdges(next));
-        }}
-        legend={snapshot.legend}
-        presets={presets}
-        onPresetsReload={reloadPresets}
-        presetConfig={presetConfig}
-        onApplyPreset={(cfg) => {
-          enqueueOp(() => bridge.applyPreset(cfg));
-        }}
-        layoutMode={snapshot.layoutMode as LayoutMode}
-        onLayoutMode={(mode) => {
-          enqueueOp(() => bridge.setLayoutMode(mode));
-        }}
-        nodeCount={snapshot.nodes.length}
-        linkCount={snapshot.links.length}
-        onRedraw={() => setRedrawCounter((c) => c + 1)}
-      />
-      <FilterBar
-        data={graphData}
-        filters={latestFilters ?? snapshot.filters}
-        onChange={applyFilters}
-        hierarchyNodes={snapshot.hierarchyNodes}
-        hierarchyChildrenMap={hierarchyChildrenMap(snapshot.hierarchyNodes)}
-        hierarchyError={null}
-        availableKeys={snapshot.availableKeys}
-        availableTypes={snapshot.availableTypes}
-      />
-      {hasVisibleNodes ? (
-        <SampleDetailPanel
-          infoNode={infoNode}
-          selectedNode={selectedNode}
-          selectedId={selectedId}
-          isLoading={panelNodeOverride != null}
-          playingId={playingId}
-          playError={playError}
-          similarNeighbors={cachedSimilar}
-          waveformPeaks={waveformPeaks}
-          playbackProgress={playbackProgress}
-          onTagsSaved={bumpGraph}
-          onTogglePlay={handleTogglePlaySelected}
-          onSimilarSelect={handleSimilarSelect}
-        />
+          <ControlPanel
+            colorBy={snapshot.colorBy}
+            onColorBy={(c: ColorBy) => {
+              enqueueOp(() => bridge.setColorBy(c));
+            }}
+            activeEdges={snapshot.activeEdges}
+            onToggleEdge={(t: EdgeType) => {
+              const next = { ...snapshot.activeEdges, [t]: !snapshot.activeEdges[t] };
+              enqueueOp(() => bridge.setActiveEdges(next));
+            }}
+            legend={snapshot.legend}
+            presets={presets}
+            onPresetsReload={reloadPresets}
+            presetConfig={presetConfig}
+            onApplyPreset={(cfg) => {
+              enqueueOp(() => bridge.applyPreset(cfg));
+            }}
+            layoutMode={snapshot.layoutMode as LayoutMode}
+            onLayoutMode={(mode) => {
+              enqueueOp(() => bridge.setLayoutMode(mode));
+            }}
+            nodeCount={snapshot.nodes.length}
+            linkCount={snapshot.links.length}
+            onRedraw={triggerGraphRedraw}
+          />
+          <FilterBar
+            data={graphData}
+            filters={latestFilters ?? snapshot.filters}
+            onChange={applyFilters}
+            hierarchyNodes={snapshot.hierarchyNodes}
+            hierarchyChildrenMap={hierarchyChildrenMap(snapshot.hierarchyNodes)}
+            hierarchyError={null}
+            availableKeys={snapshot.availableKeys}
+            availableTypes={snapshot.availableTypes}
+          />
+          {hasVisibleNodes ? (
+            <SampleDetailPanel
+              infoNode={infoNode}
+              selectedNode={selectedNode}
+              selectedId={selectedId}
+              isLoading={panelNodeOverride != null}
+              playingId={playingId}
+              playError={playError}
+              similarNeighbors={cachedSimilar}
+              waveformPeaks={waveformPeaks}
+              playbackProgress={playbackProgress}
+              onTagsSaved={bumpGraph}
+              onTogglePlay={handleTogglePlaySelected}
+              onSimilarSelect={handleSimilarSelect}
+            />
+          ) : null}
+          {ingestPaths ? (
+            <ImportDialog
+              paths={ingestPaths}
+              onClose={(snap) => {
+                setIngestPaths(null);
+                if (snap) {
+                  applySnapshot(snap);
+                }
+              }}
+            />
+          ) : null}
+        </>
       ) : null}
-      {ingestPaths ? (
-        <ImportDialog
-          paths={ingestPaths}
-          onClose={(snap) => {
-            setIngestPaths(null);
-            if (snap) {
-              applySnapshot(snap);
-            }
-          }}
-        />
-      ) : null}
+      <GraphLoadingOverlay active={graphLoadingOverlayActive} />
       <ProfilerHud />
     </>
   );

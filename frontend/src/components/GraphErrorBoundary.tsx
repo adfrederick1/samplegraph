@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 
 interface Props {
   children: ReactNode;
+  onError?: (message: string) => void;
 }
 
 interface State {
@@ -17,6 +18,7 @@ export class GraphErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
     console.error("Graph render failed", error, info.componentStack);
+    this.props.onError?.(error.message);
   }
 
   render() {

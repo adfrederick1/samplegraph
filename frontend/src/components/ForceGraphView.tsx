@@ -8,6 +8,7 @@ import {
   shouldReenableOrbitControls,
   SUPPRESS_CLICK_CLEAR_MS,
 } from "../lib/orbitControlsGuard";
+import { INTRO_CAMERA_SWEEP_MS } from "../lib/introCamera";
 import { selectionPulseEmissive, selectionPulseScale } from "../lib/nodeSelectionPulse";
 import { computeEdgeRadius, nodeColor } from "../lib/palette";
 
@@ -93,6 +94,10 @@ interface Props {
   /** Bumps when Rust rebuilds graph structure (edges, filters, layout). */
   graphGeneration?: number;
   onGraphReady?: (api: ForceGraphMethods<GraphNode, object> | undefined) => void;
+  /** Fires once when the force layout engine stops (fallback if graph mount is slow). */
+  onLayoutSettled?: () => void;
+  /** Increment after the loading overlay finishes its exit transition to run the intro camera sweep. */
+  introSweepSignal?: number;
   /** Arrow navigation indicator: animated arrow from one node to another. */
   navArrow?: { from: GraphNode; to: GraphNode } | null;
 }
@@ -115,6 +120,8 @@ export const ForceGraphView = memo(function ForceGraphView({
   precomputedLayout = false,
   graphGeneration: _graphGeneration = 0,
   onGraphReady,
+  onLayoutSettled,
+  introSweepSignal = 0,
   navArrow,
 }: Props) {
   const ref = useRef<ForceGraphMethods<GraphNode, object> | undefined>(undefined);
@@ -135,11 +142,23 @@ export const ForceGraphView = memo(function ForceGraphView({
     [selectedIds],
   );
 
-  const { onEngineTick, onEngineStop } = usePerfStats(
+  const { onEngineTick, onEngineStop: onEngineStopPerf } = usePerfStats(
     ref,
     graphData.nodes.length,
     graphData.links.length,
   );
+  const layoutSettledRef = useRef(false);
+  useEffect(() => {
+    layoutSettledRef.current = false;
+  }, [_graphGeneration, graphData.nodes.length]);
+
+  const onEngineStop = useCallback(() => {
+    onEngineStopPerf();
+    if (!layoutSettledRef.current && onLayoutSettled) {
+      layoutSettledRef.current = true;
+      onLayoutSettled();
+    }
+  }, [onEngineStopPerf, onLayoutSettled]);
 
   const { onNodeDrag, onNodeDragEnd } = useDragToDAW({
     selectedIds,
@@ -454,10 +473,6 @@ export const ForceGraphView = memo(function ForceGraphView({
       scene.add(dl);
       scene.add(new THREE.PointLight(0x4466aa, 1.0, 600));
     }
-    setTimeout(() => {
-      g.cameraPosition({ x: 300, y: 150, z: 300 }, { x: 0, y: 0, z: 0 }, 2000);
-    }, 300);
-
     // Fix TrackballControls screen dimensions.  The controls are created
     // by three-render-objects before the renderer calls setSize(), so
     // handleResize() reads the default 300x150 canvas dimensions.
@@ -475,6 +490,31 @@ export const ForceGraphView = memo(function ForceGraphView({
       }
     }
   }, []);
+
+  useEffect(() => {
+    if (introSweepSignal <= 0) return;
+    let cancelled = false;
+    const id = requestAnimationFrame(() => {
+      if (cancelled) return;
+      const g = ref.current;
+      if (!g || typeof g.cameraPosition !== "function") return;
+      try {
+        g.cameraPosition(
+          { x: 300, y: 150, z: 300 },
+          { x: 0, y: 0, z: 0 },
+          INTRO_CAMERA_SWEEP_MS,
+        );
+      } catch (err) {
+        if (import.meta.env.DEV) {
+          console.warn("[SG] intro camera sweep failed", err);
+        }
+      }
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(id);
+    };
+  }, [introSweepSignal]);
 
   // Cluster labels as floating 3D text sprites
   useEffect(() => {

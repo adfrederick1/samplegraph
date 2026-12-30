@@ -4,8 +4,44 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SampleGraph</title>
+    <style>
+      /* Inline so the spinner is visible before any JS or CSS loads. */
+      body { margin: 0; background: #0a0a12; overflow: hidden; }
+      #boot-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #0a0a12;
+      }
+      #boot-loader.boot-loader--fade {
+        opacity: 0;
+        transition: opacity 750ms ease-out;
+      }
+      #boot-loader.boot-loader--hidden {
+        visibility: hidden;
+        opacity: 0;
+        pointer-events: none;
+      }
+      #boot-loader img {
+        width: 200px;
+        height: 200px;
+        animation: boot-spin 2.75s cubic-bezier(0.42, 0, 0.2, 1) infinite;
+        will-change: transform;
+      }
+      @keyframes boot-spin {
+        0%  { transform: rotate(0deg); }
+        68% { transform: rotate(360deg); }
+        100%{ transform: rotate(360deg); }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-loader">
+      <img src="/src/assets/logo-transparent.png" alt="" draggable="false" />
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

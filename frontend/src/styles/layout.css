@@ -645,3 +645,8 @@
   border-width: 1.5px;
   margin: 0;
 }
+
+/* -- Graph loading logo overlay -- */
+/* The overlay lives in index.html as #boot-loader with inline styles.
+   React controls it via class toggles (boot-loader--fade, boot-loader--hidden).
+   No React-rendered overlay DOM is needed. */
