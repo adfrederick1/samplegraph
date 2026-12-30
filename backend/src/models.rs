@@ -54,6 +54,8 @@ pub struct SnapshotNode {
     pub fy: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fz: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -88,9 +90,17 @@ pub struct SelectionState {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SimilarNeighbor {
     pub id: i64,
     pub score: f64,
+    pub name: String,
+    pub genre: String,
+    pub key: String,
+    #[serde(rename = "type")]
+    pub sample_type: String,
+    pub bpm: i64,
+    pub pack: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -140,8 +150,10 @@ impl Default for GraphFilters {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClickNodeResult {
-    pub snapshot: GraphSnapshot,
     pub action: String,
+    pub playing_id: Option<i64>,
+    pub play_error: Option<String>,
+    pub selection: SelectionState,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -160,6 +172,7 @@ pub struct SampleRow {
     pub audio_key: Option<String>,
     pub key_quality: Option<String>,
     pub bpm: Option<i64>,
+    pub duration_ms: Option<i64>,
     pub sample_type: String,
     pub pack_name: Option<String>,
     pub pack_genre: Option<String>,

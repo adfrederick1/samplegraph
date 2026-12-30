@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, type RefObject } from "react";
 import ForceGraph3D, { type ForceGraphMethods } from "react-force-graph-3d";
 import * as THREE from "three";
 
@@ -90,7 +90,7 @@ interface Props {
   navArrow?: { from: GraphNode; to: GraphNode } | null;
 }
 
-export function ForceGraphView({
+export const ForceGraphView = memo(function ForceGraphView({
   graphData,
   colorBy,
   onHover,
@@ -114,6 +114,13 @@ export function ForceGraphView({
   const labelsRef = useRef<THREE.Group | null>(null);
   const meshMap = useRef<Map<number, { mesh: THREE.Mesh; hex: string }>>(new Map());
   const didInitialWarmup = useRef(false);
+
+  // Keep refs in sync for imperative effects so memo can skip re-renders
+  // when only playingId/selectedIds change.
+  const playingIdRef = useRef(playingId);
+  playingIdRef.current = playingId;
+  const selectedIdsRef = useRef(selectedIds);
+  selectedIdsRef.current = selectedIds;
 
   const selectedKey = useMemo(
     () => [...selectedIds].sort((a, b) => a - b).join(","),
@@ -608,8 +615,8 @@ export function ForceGraphView({
     scene.add(group);
 
     // Animate: particle slides from -> to, then whole group fades out
-    const duration = 800;
-    const fadeOut = 400;
+    const duration = 2000;
+    const fadeOut = 600;
     const start = performance.now();
     let raf = 0;
 
@@ -703,4 +710,4 @@ export function ForceGraphView({
       />
     </>
   );
-}
+});

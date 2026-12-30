@@ -110,6 +110,7 @@ pub fn build_graph(
             fx: None,
             fy: None,
             fz: None,
+            duration_ms: s.duration_ms,
         })
         .collect();
 
@@ -222,6 +223,7 @@ mod tests {
             audio_key: Some(key.into()),
             key_quality: None,
             bpm: Some(bpm),
+            duration_ms: None,
             sample_type: "loop".into(),
             pack_name: Some(pack.into()),
             pack_genre: Some(genre.into()),

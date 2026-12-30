@@ -4,6 +4,8 @@ use crate::error::AppResult;
 use crate::ingest;
 use crate::models::{SelectionState, SimilarNeighbor, ViewConfig};
 use crate::snapshot::{load_default_view, GraphCache};
+use std::collections::HashMap;
+use std::path::Path;
 
 pub struct AppState {
     pub db: Database,
@@ -15,6 +17,8 @@ pub struct AppState {
     pub graph_cache: Option<GraphCache>,
     /// Monotonic counter incremented each time graph structure is rebuilt.
     pub graph_generation: u64,
+    pub waveform_cache: HashMap<i64, Vec<f32>>,
+    pub lufs_cache: HashMap<i64, f64>,
 }
 
 impl AppState {
@@ -38,6 +42,13 @@ impl AppState {
             session_id: None,
             graph_cache: None,
             graph_generation: 0,
+            waveform_cache: HashMap::new(),
+            lufs_cache: HashMap::new(),
         })
+    }
+
+    pub fn play_sample(&mut self, id: i64, path: &Path) -> AppResult<()> {
+        let target = crate::audio::ensure_target_lufs(&self.db)?;
+        crate::audio::play_file(id, path, target, &mut self.lufs_cache)
     }
 }

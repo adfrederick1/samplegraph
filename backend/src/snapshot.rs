@@ -11,6 +11,19 @@ use crate::palette::{apply_node_colors, build_legend};
 use crate::state::AppState;
 use std::collections::HashMap;
 
+pub(crate) fn similar_neighbor_from_node(node: &SnapshotNode, score: f64) -> SimilarNeighbor {
+    SimilarNeighbor {
+        id: node.id,
+        score,
+        name: node.name.clone(),
+        genre: node.genre.clone(),
+        key: node.key.clone(),
+        sample_type: node.r#type.clone(),
+        bpm: node.bpm,
+        pack: node.pack.clone(),
+    }
+}
+
 /// Cached result of the expensive graph-build pipeline (DB, edges, filter).
 /// Colors are NOT baked in -- they're applied on each snapshot so color
 /// changes don't require a full rebuild.
@@ -31,7 +44,7 @@ impl AppState {
 
     /// Full rebuild of graph structure (DB -> build -> filter).
     /// Result is cached until `invalidate_graph()`.
-    fn ensure_graph_cache(&mut self) -> AppResult<()> {
+    pub(crate) fn ensure_graph_cache(&mut self) -> AppResult<()> {
         if self.graph_cache.is_some() {
             return Ok(());
         }
@@ -109,26 +122,33 @@ impl AppState {
             &selected_genre_ids,
         );
 
-        // Similarity edges (sparkle)
-        if self.similar_neighbors.is_empty() {
-            if let Some(primary) = self.selection.selected_id {
+        if let Some(primary) = self.selection.selected_id {
+            if self.similar_neighbors.is_empty() {
                 let similar = self.db.find_similar(primary, 5)?;
                 self.similar_neighbors = similar
                     .into_iter()
-                    .map(|(id, score)| SimilarNeighbor { id, score })
+                    .filter_map(|(id, score)| {
+                        nodes
+                            .iter()
+                            .find(|n| n.id == id)
+                            .map(|n| similar_neighbor_from_node(n, score))
+                    })
+                    .collect();
+            } else {
+                self.similar_neighbors = self
+                    .similar_neighbors
+                    .iter()
+                    .map(|s| {
+                        nodes
+                            .iter()
+                            .find(|n| n.id == s.id)
+                            .map(|n| similar_neighbor_from_node(n, s.score))
+                            .unwrap_or_else(|| s.clone())
+                    })
                     .collect();
             }
-        }
-
-        if let Some(primary) = self.selection.selected_id {
-            for n in &self.similar_neighbors {
-                links.push(SnapshotLink {
-                    source: primary,
-                    target: n.id,
-                    reasons: vec!["similarity".into()],
-                    strength: 1,
-                });
-            }
+        } else {
+            self.similar_neighbors.clear();
         }
 
         let cluster_labels = compute_cluster_labels(&nodes, &links, 8);

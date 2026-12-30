@@ -122,6 +122,7 @@ impl Database {
                 audio_key: row.get("audio_key")?,
                 key_quality: row.get("key_quality").unwrap_or(None),
                 bpm: row.get("bpm")?,
+                duration_ms: row.get("duration_ms").unwrap_or(None),
                 sample_type: row.get("sample_type")?,
                 pack_name: row.get("pack_name")?,
                 pack_genre: row.get("pack_genre")?,
@@ -156,6 +157,7 @@ impl Database {
                     audio_key: row.get("audio_key")?,
                     key_quality: row.get("key_quality").unwrap_or(None),
                     bpm: row.get("bpm")?,
+                    duration_ms: row.get("duration_ms").unwrap_or(None),
                     sample_type: row.get("sample_type")?,
                     pack_name: row.get("pack_name")?,
                     pack_genre: row.get("pack_genre")?,
@@ -306,6 +308,18 @@ impl Database {
                 ],
             ))
         })?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    pub fn list_wav_paths_for_lufs_calibration(&self, limit: usize) -> AppResult<Vec<String>> {
+        let conn = self.connect()?;
+        let mut stmt = conn.prepare(
+            "SELECT local_path FROM samples
+             WHERE LOWER(local_path) LIKE '%.wav'
+             ORDER BY RANDOM()
+             LIMIT ?",
+        )?;
+        let rows = stmt.query_map([limit as i64], |r| r.get::<_, String>(0))?;
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 

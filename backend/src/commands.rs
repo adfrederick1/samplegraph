@@ -76,10 +76,11 @@ pub fn click_node(state: State<SharedState>, id: i64) -> Result<ClickNodeResult,
             app.selection.selected_ids.clear();
             app.similar_neighbors.clear();
             app.play_error = None;
-            let snapshot = app.rebuild_snapshot()?;
             return Ok(ClickNodeResult {
-                snapshot,
                 action: "stop".into(),
+                playing_id: None,
+                play_error: None,
+                selection: app.selection.clone(),
             });
         }
 
@@ -91,35 +92,28 @@ pub fn click_node(state: State<SharedState>, id: i64) -> Result<ClickNodeResult,
             .db
             .get_sample_by_id(id)?
             .ok_or_else(|| crate::error::AppError("sample not found".into()))?;
-        match crate::audio::play_file(id, PathBuf::from(&sample.local_path).as_path()) {
+        match app.play_sample(id, PathBuf::from(&sample.local_path).as_path()) {
             Ok(()) => app.play_error = None,
             Err(e) => app.play_error = Some(e.0),
         }
-        let similar = app.db.find_similar(id, 5)?;
-        app.similar_neighbors = similar
-            .into_iter()
-            .map(|(sid, score)| crate::models::SimilarNeighbor { id: sid, score })
-            .collect();
 
-        let snapshot = app.rebuild_snapshot()?;
         Ok(ClickNodeResult {
-            snapshot,
             action: "play".into(),
+            playing_id: crate::audio::playing_id(),
+            play_error: app.play_error.clone(),
+            selection: app.selection.clone(),
         })
     })
 }
 
 #[tauri::command]
-pub fn click_background(state: State<SharedState>) -> Result<GraphSnapshot, String> {
+pub fn click_background(state: State<SharedState>) -> Result<(), String> {
     with_state(&state, |app| {
-        if crate::audio::playing_id().is_none() && app.selection.selected_id.is_none() {
-            return app.rebuild_snapshot();
-        }
         crate::audio::stop();
         app.selection = SelectionState::default();
         app.similar_neighbors.clear();
         app.play_error = None;
-        app.rebuild_snapshot()
+        Ok(())
     })
 }
 
@@ -359,6 +353,52 @@ pub fn start_file_drag(window: WebviewWindow, paths: Vec<String>) -> Result<(), 
             .map_err(|e| e.to_string())?;
         rx.recv().map_err(|e| e.to_string())?
     }
+}
+
+#[tauri::command]
+pub fn get_waveform(state: State<SharedState>, sample_id: i64) -> Result<Vec<f32>, String> {
+    with_state(&state, |app| {
+        if let Some(cached) = app.waveform_cache.get(&sample_id) {
+            return Ok(cached.clone());
+        }
+        let sample = app
+            .db
+            .get_sample_by_id(sample_id)?
+            .ok_or_else(|| crate::error::AppError("sample not found".into()))?;
+        let peaks = crate::audio::compute_waveform_peaks(
+            std::path::Path::new(&sample.local_path),
+            crate::audio::WAVEFORM_BINS,
+        )?;
+        app.waveform_cache.insert(sample_id, peaks.clone());
+        Ok(peaks)
+    })
+}
+
+#[tauri::command]
+pub fn get_similar(
+    state: State<SharedState>,
+    sample_id: i64,
+) -> Result<Vec<crate::models::SimilarNeighbor>, String> {
+    with_state(&state, |app| {
+        app.ensure_graph_cache()?;
+        let cache = app.graph_cache.as_ref().unwrap();
+        let similar = app.db.find_similar(sample_id, 5)?;
+        Ok(similar
+            .into_iter()
+            .filter_map(|(sid, score)| {
+                cache
+                    .nodes
+                    .iter()
+                    .find(|n| n.id == sid)
+                    .map(|n| crate::snapshot::similar_neighbor_from_node(n, score))
+            })
+            .collect())
+    })
+}
+
+#[tauri::command]
+pub fn get_playback_pos() -> Result<crate::audio::PlaybackPosition, String> {
+    Ok(crate::audio::playback_position())
 }
 
 #[tauri::command]

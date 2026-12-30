@@ -56,7 +56,8 @@ pub fn invoke(app: &mut AppState, cmd: &str, args: Value) -> Result<Value, Strin
             serde_json::to_value(click).map_err(|e| e.to_string())?
         }
         "click_background" => {
-            serde_json::to_value(map_app(click_background(app))?).map_err(|e| e.to_string())?
+            map_app(click_background(app))?;
+            Value::Null
         }
         "shift_click_node" => {
             let id = args
@@ -99,6 +100,37 @@ pub fn invoke(app: &mut AppState, cmd: &str, args: Value) -> Result<Value, Strin
             serde_json::to_value(path).map_err(|e| e.to_string())?
         }
         "hover_node" => Value::Null,
+        "get_waveform" => {
+            let sample_id = args
+                .get("sampleId")
+                .and_then(|v| v.as_i64())
+                .ok_or("sampleId required")?;
+            let peaks = map_app(get_waveform_cached(app, sample_id))?;
+            serde_json::to_value(peaks).map_err(|e| e.to_string())?
+        }
+        "get_similar" => {
+            let sample_id = args
+                .get("sampleId")
+                .and_then(|v| v.as_i64())
+                .ok_or("sampleId required")?;
+            map_app(app.ensure_graph_cache())?;
+            let cache = app.graph_cache.as_ref().unwrap();
+            let similar = map_app(app.db.find_similar(sample_id, 5))?;
+            let neighbors: Vec<crate::models::SimilarNeighbor> = similar
+                .into_iter()
+                .filter_map(|(sid, score)| {
+                    cache
+                        .nodes
+                        .iter()
+                        .find(|n| n.id == sid)
+                        .map(|n| crate::snapshot::similar_neighbor_from_node(n, score))
+                })
+                .collect();
+            serde_json::to_value(neighbors).map_err(|e| e.to_string())?
+        }
+        "get_playback_pos" => {
+            serde_json::to_value(crate::audio::playback_position()).map_err(|e| e.to_string())?
+        }
         other => return Err(format!("unknown command: {other}")),
     };
     Ok(result)
@@ -106,6 +138,22 @@ pub fn invoke(app: &mut AppState, cmd: &str, args: Value) -> Result<Value, Strin
 
 fn rebuild(app: &mut AppState) -> AppResult<GraphSnapshot> {
     app.rebuild_snapshot()
+}
+
+fn get_waveform_cached(app: &mut AppState, sample_id: i64) -> AppResult<Vec<f32>> {
+    if let Some(cached) = app.waveform_cache.get(&sample_id) {
+        return Ok(cached.clone());
+    }
+    let sample = app
+        .db
+        .get_sample_by_id(sample_id)?
+        .ok_or_else(|| crate::error::AppError("sample not found".into()))?;
+    let peaks = crate::audio::compute_waveform_peaks(
+        std::path::Path::new(&sample.local_path),
+        crate::audio::WAVEFORM_BINS,
+    )?;
+    app.waveform_cache.insert(sample_id, peaks.clone());
+    Ok(peaks)
 }
 
 fn click_node(app: &mut AppState, id: i64) -> AppResult<ClickNodeResult> {
@@ -116,10 +164,11 @@ fn click_node(app: &mut AppState, id: i64) -> AppResult<ClickNodeResult> {
         app.selection.selected_ids.clear();
         app.similar_neighbors.clear();
         app.play_error = None;
-        let snapshot = app.rebuild_snapshot()?;
         return Ok(ClickNodeResult {
-            snapshot,
             action: "stop".into(),
+            playing_id: None,
+            play_error: None,
+            selection: app.selection.clone(),
         });
     }
 
@@ -131,32 +180,25 @@ fn click_node(app: &mut AppState, id: i64) -> AppResult<ClickNodeResult> {
         .db
         .get_sample_by_id(id)?
         .ok_or_else(|| crate::error::AppError("sample not found".into()))?;
-    match crate::audio::play_file(id, PathBuf::from(&sample.local_path).as_path()) {
+    match app.play_sample(id, PathBuf::from(&sample.local_path).as_path()) {
         Ok(()) => app.play_error = None,
         Err(e) => app.play_error = Some(e.0),
     }
-    let similar = app.db.find_similar(id, 5)?;
-    app.similar_neighbors = similar
-        .into_iter()
-        .map(|(sid, score)| crate::models::SimilarNeighbor { id: sid, score })
-        .collect();
 
-    let snapshot = app.rebuild_snapshot()?;
     Ok(ClickNodeResult {
-        snapshot,
         action: "play".into(),
+        playing_id: crate::audio::playing_id(),
+        play_error: app.play_error.clone(),
+        selection: app.selection.clone(),
     })
 }
 
-fn click_background(app: &mut AppState) -> AppResult<GraphSnapshot> {
-    if crate::audio::playing_id().is_none() && app.selection.selected_id.is_none() {
-        return app.rebuild_snapshot();
-    }
+fn click_background(app: &mut AppState) -> AppResult<()> {
     crate::audio::stop();
     app.selection = SelectionState::default();
     app.similar_neighbors.clear();
     app.play_error = None;
-    app.rebuild_snapshot()
+    Ok(())
 }
 
 fn shift_click_node(app: &mut AppState, id: i64) -> AppResult<GraphSnapshot> {

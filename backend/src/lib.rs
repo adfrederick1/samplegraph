@@ -128,6 +128,9 @@ pub fn run() {
             commands::start_file_drag,
             commands::record_drag_to_session,
             commands::read_audio_file,
+            commands::get_waveform,
+            commands::get_similar,
+            commands::get_playback_pos,
             commands::undo_edit,
             commands::save_screenshot,
         ])

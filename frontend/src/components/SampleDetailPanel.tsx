@@ -1,16 +1,41 @@
 import { useEffect, useState } from "react";
 
-import { TagInput } from "./TagInput";
 import { bridge } from "../lib/bridge";
-import type { GraphNode } from "../types";
-
+import type { GraphNode, SimilarNeighbor } from "../types";
+import { SimilarSamplesList } from "./SimilarSamplesList";
+import { TagInput } from "./TagInput";
+import { WaveformDisplay } from "./WaveformDisplay";
 
 interface Props {
-  node: GraphNode | null;
+  infoNode: GraphNode | null;
+  selectedNode: GraphNode | null;
+  selectedId: number | null;
+  isLoading?: boolean;
+  playingId: number | null;
+  playError: string | null;
+  similarNeighbors: SimilarNeighbor[];
+  waveformPeaks: number[];
+  playbackProgress: number;
   onTagsSaved?: () => void;
+  onTogglePlay: () => void;
+  onSimilarSelect: (id: number) => void;
 }
 
-export function InfoPanel({ node, onTagsSaved }: Props) {
+export function SampleDetailPanel({
+  infoNode,
+  selectedNode,
+  selectedId,
+  isLoading,
+  playingId,
+  playError,
+  similarNeighbors,
+  waveformPeaks,
+  playbackProgress,
+  onTagsSaved,
+  onTogglePlay,
+  onSimilarSelect,
+}: Props) {
+  const node = infoNode;
   const [editing, setEditing] = useState(false);
   const [draftTags, setDraftTags] = useState<string[]>([]);
   const [draftKey, setDraftKey] = useState("");
@@ -32,6 +57,8 @@ export function InfoPanel({ node, onTagsSaved }: Props) {
   }
 
   const bpm = node.bpm > 0 ? `${node.bpm} BPM  |  ` : "";
+  const isSelected = isLoading || (selectedNode != null && selectedId === selectedNode.id);
+  const isPlaying = !isLoading && isSelected && playingId === selectedNode?.id;
 
   const save = async () => {
     setSaving(true);
@@ -64,7 +91,7 @@ export function InfoPanel({ node, onTagsSaved }: Props) {
   };
 
   return (
-    <div className="panel panel-info panel-info-wide">
+    <div className="panel panel-detail panel-info panel-info-wide">
       <h3>{node.name}</h3>
       {!editing ? (
         <>
@@ -126,6 +153,26 @@ export function InfoPanel({ node, onTagsSaved }: Props) {
             </button>
           </div>
         </>
+      )}
+
+      {isSelected && (
+        <WaveformDisplay
+          peaks={waveformPeaks}
+          progress={playbackProgress}
+          isPlaying={!!isPlaying}
+          onTogglePlay={onTogglePlay}
+        />
+      )}
+
+      {isSelected && playError ? (
+        <p className="hint error-hint player-error-inline">{playError}</p>
+      ) : null}
+
+      {isSelected && (
+        <SimilarSamplesList
+          neighbors={similarNeighbors}
+          onSelect={onSimilarSelect}
+        />
       )}
     </div>
   );

@@ -59,9 +59,9 @@ export const bridge = {
   setLayoutMode: (layoutMode: string) =>
     invokeCommand<GraphSnapshot>("set_layout_mode", { layoutMode }),
 
-  clickNode: (id: number) => invokeCommand<{ snapshot: GraphSnapshot; action: string }>("click_node", { id }),
+  clickNode: (id: number) => invokeCommand<import("../types").ClickNodeResult>("click_node", { id }),
 
-  clickBackground: () => invokeCommand<GraphSnapshot>("click_background"),
+  clickBackground: () => invokeCommand<void>("click_background"),
 
   hoverNode: (id: number | null) => invokeCommand<void>("hover_node", { id }),
 
@@ -103,6 +103,15 @@ export const bridge = {
     invokeCommand<void>("record_drag_to_session", { sampleIds }),
 
   readAudioFile: (path: string) => invokeCommand<number[]>("read_audio_file", { path }),
+
+  getWaveform: (sampleId: number) =>
+    invokeCommand<number[]>("get_waveform", { sampleId }),
+
+  getSimilar: (sampleId: number) =>
+    invokeCommand<import("../types").SimilarNeighbor[]>("get_similar", { sampleId }),
+
+  getPlaybackPos: () =>
+    invokeCommand<{ positionSecs: number; durationSecs: number }>("get_playback_pos"),
 
   undoEdit: (sampleId: number) =>
     invokeCommand<GraphSnapshot>("undo_edit", { sampleId }),

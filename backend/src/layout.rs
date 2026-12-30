@@ -116,6 +116,7 @@ mod tests {
                 fx: None,
                 fy: None,
                 fz: None,
+                duration_ms: None,
             },
             SnapshotNode {
                 id: 2,
@@ -136,6 +137,7 @@ mod tests {
                 fx: None,
                 fy: None,
                 fz: None,
+                duration_ms: None,
             },
         ];
         run_force_layout(&mut nodes, &[(1, 2)]);

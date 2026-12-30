@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { ForceGraphMethods } from "react-force-graph-3d";
 
-import { AudioPlayer } from "./components/AudioPlayer";
 import { ControlPanel } from "./components/ControlPanel";
 import { FilterBar } from "./components/FilterBar";
 import { ForceGraphView } from "./components/ForceGraphView";
 import { GraphErrorBoundary } from "./components/GraphErrorBoundary";
-import { InfoPanel } from "./components/InfoPanel";
+import { SampleDetailPanel } from "./components/SampleDetailPanel";
 import { ProfilerHud } from "./components/ProfilerHud";
 import { createCommandQueue } from "./lib/commandQueue";
 import { StatsPanel } from "./components/StatsPanel";
@@ -34,6 +34,7 @@ import type {
   GraphSnapshot,
   HierarchyNodeRecord,
   LayoutMode,
+  SimilarNeighbor,
 } from "./types";
 
 function hierarchyChildrenMap(nodes: HierarchyNodeRecord[]): Map<string, string[]> {
@@ -84,6 +85,15 @@ export default function AppTauri() {
   const [hovered, setHovered] = useState<GraphNode | null>(null);
   const [presets, setPresets] = useState<GraphPreset[]>([]);
   const [navArrow, setNavArrow] = useState<{ from: GraphNode; to: GraphNode } | null>(null);
+  const [waveformPeaks, setWaveformPeaks] = useState<number[]>([]);
+  const [playbackProgress, setPlaybackProgress] = useState(0);
+  const [panelNodeOverride, setPanelNodeOverride] = useState<GraphNode | null>(null);
+  const HOVER_CACHE_MAX = 64;
+  const waveformCacheRef = useRef(new Map<number, number[]>());
+  const waveformInflightRef = useRef(new Set<number>());
+  const similarCacheRef = useRef(new Map<number, SimilarNeighbor[]>());
+  const similarInflightRef = useRef(new Set<number>());
+  const [cachedSimilar, setCachedSimilar] = useState<SimilarNeighbor[]>([]);
 
   const [redrawCounter, setRedrawCounter] = useState(0);
   const suppressClickRef = useRef(false);
@@ -143,24 +153,157 @@ export default function AppTauri() {
   }, []);
 
   const playNodeById = useCallback((id: number) => {
+    const stable = stableGraphRef.current;
+    const node = stable?.nodeMap.get(id) ?? null;
+    flushSync(() => {
+      if (node) setPanelNodeOverride(node);
+      setWaveformPeaks([]);
+      setCachedSimilar([]);
+      setPlaybackProgress(0);
+      setPlayError(null);
+    });
     setHovered(null);
     setSelectedId(id);
     setMultiSelectedIds([id]);
-    setPlayError(null);
     const seq = ++clickSeqRef.current;
     bridge
       .clickNode(id)
       .then((r) => {
         if (clickSeqRef.current !== seq) return;
-        setPlayingId(r.snapshot.playingId);
-        playingIdRef.current = r.snapshot.playingId;
-        setPlayError(r.snapshot.playError);
+        setPanelNodeOverride(null);
+        setPlayingId(r.playingId ?? id);
+        playingIdRef.current = r.playingId ?? id;
+        if (r.playError) setPlayError(r.playError);
       })
       .catch((e) => {
         if (clickSeqRef.current !== seq) return;
         setPlayError(e instanceof Error ? e.message : "playback error");
       });
   }, []);
+
+  const handleTogglePlaySelected = useCallback(() => {
+    if (selectedId == null) return;
+    if (playingId === selectedId) {
+      // Stop playback
+      bridge.clickNode(selectedId).then((r) => {
+        setPlayingId(r.playingId);
+        playingIdRef.current = r.playingId;
+      }).catch(() => {});
+    } else {
+      playNodeById(selectedId);
+    }
+  }, [selectedId, playingId, playNodeById]);
+
+  const lruInsert = useCallback(<T,>(cache: Map<number, T>, key: number, value: T) => {
+    while (cache.size >= HOVER_CACHE_MAX) {
+      const oldest = cache.keys().next().value;
+      if (oldest != null) cache.delete(oldest);
+      else break;
+    }
+    cache.set(key, value);
+  }, [HOVER_CACHE_MAX]);
+
+  const lruTouch = useCallback(<T,>(cache: Map<number, T>, key: number) => {
+    const v = cache.get(key);
+    if (v !== undefined) {
+      cache.delete(key);
+      cache.set(key, v);
+    }
+  }, []);
+
+  const prefetchForNode = useCallback((id: number) => {
+    // -- waveform --
+    const wCache = waveformCacheRef.current;
+    if (wCache.has(id)) {
+      lruTouch(wCache, id);
+    } else if (!waveformInflightRef.current.has(id)) {
+      waveformInflightRef.current.add(id);
+      bridge
+        .getWaveform(id)
+        .then((peaks) => {
+          waveformInflightRef.current.delete(id);
+          lruInsert(wCache, id, peaks);
+        })
+        .catch(() => { waveformInflightRef.current.delete(id); });
+    }
+    // -- similar neighbors --
+    const sCache = similarCacheRef.current;
+    if (sCache.has(id)) {
+      lruTouch(sCache, id);
+    } else if (!similarInflightRef.current.has(id)) {
+      similarInflightRef.current.add(id);
+      bridge
+        .getSimilar(id)
+        .then((neighbors) => {
+          similarInflightRef.current.delete(id);
+          lruInsert(sCache, id, neighbors);
+        })
+        .catch(() => { similarInflightRef.current.delete(id); });
+    }
+  }, [lruInsert, lruTouch]);
+
+  // Waveform: poll cache until prefetch delivers data.
+  // Click handler already clears waveformPeaks to [] so skeleton
+  // renders on the same frame as the click.
+  useEffect(() => {
+    if (selectedId == null) {
+      setWaveformPeaks([]);
+      setPlaybackProgress(0);
+      return;
+    }
+    prefetchForNode(selectedId);
+    let cancelled = false;
+    const iv = window.setInterval(() => {
+      if (cancelled) return;
+      const cached = waveformCacheRef.current.get(selectedId);
+      if (cached) {
+        setWaveformPeaks(cached);
+        window.clearInterval(iv);
+      }
+    }, 40);
+    return () => { cancelled = true; window.clearInterval(iv); };
+  }, [selectedId, prefetchForNode]);
+
+  // Similar neighbors: same poll pattern.
+  useEffect(() => {
+    if (selectedId == null) {
+      setCachedSimilar([]);
+      return;
+    }
+    prefetchForNode(selectedId);
+    let cancelled = false;
+    const iv = window.setInterval(() => {
+      if (cancelled) return;
+      const cached = similarCacheRef.current.get(selectedId);
+      if (cached) {
+        setCachedSimilar(cached);
+        window.clearInterval(iv);
+      }
+    }, 40);
+    return () => { cancelled = true; window.clearInterval(iv); };
+  }, [selectedId, prefetchForNode]);
+
+  useEffect(() => {
+    if (playingId == null || selectedId == null || playingId !== selectedId) {
+      if (playingId == null) setPlaybackProgress(0);
+      return;
+    }
+    const tick = () => {
+      bridge
+        .getPlaybackPos()
+        .then(({ positionSecs, durationSecs }) => {
+          if (durationSecs > 0) {
+            setPlaybackProgress(positionSecs / durationSecs);
+          } else {
+            setPlaybackProgress(0);
+          }
+        })
+        .catch(() => {});
+    };
+    tick();
+    const id = window.setInterval(tick, 100);
+    return () => window.clearInterval(id);
+  }, [playingId, selectedId]);
 
   const flyCameraToNode = useCallback((node: GraphNode) => {
     const g = graphApiRef.current;
@@ -171,7 +314,6 @@ export default function AppTauri() {
     const tx = n.x ?? 0;
     const ty = n.y ?? 0;
     const tz = n.z ?? 0;
-    // Keep the same relative offset the camera currently has from its lookAt
     const camPos = cam.position;
     const ctrl = g.controls() as { target?: { x: number; y: number; z: number } } | undefined;
     const lookAt = ctrl?.target ?? { x: 0, y: 0, z: 0 };
@@ -181,9 +323,19 @@ export default function AppTauri() {
     g.cameraPosition(
       { x: tx + dx, y: ty + dy, z: tz + dz },
       { x: tx, y: ty, z: tz },
-      800,
+      2000,
     );
   }, []);
+
+  const handleSimilarSelect = useCallback(
+    (id: number) => {
+      const stable = stableGraphRef.current;
+      const node = stable?.nodeMap.get(id);
+      playNodeById(id);
+      if (node) flyCameraToNode(node);
+    },
+    [playNodeById, flyCameraToNode],
+  );
 
   // --- Initial load ---
   useEffect(() => {
@@ -212,6 +364,7 @@ export default function AppTauri() {
   const clearSelection = useCallback(() => {
     ++clickSeqRef.current;
     bridge.clickBackground().catch(() => {});
+    setPanelNodeOverride(null);
     setSelectedId(null);
     setMultiSelectedIds([]);
     setPlayingId(null);
@@ -290,7 +443,7 @@ export default function AppTauri() {
         e.preventDefault();
         if (fromNode) {
           setNavArrow({ from: fromNode, to: neighbor });
-          setTimeout(() => setNavArrow(null), 1200);
+          setTimeout(() => setNavArrow(null), 3000);
         }
         playNodeById(neighbor.id);
         flyCameraToNode(neighbor);
@@ -386,7 +539,8 @@ export default function AppTauri() {
   // --- Hover ---
   const onHover = useCallback((node: GraphNode | null) => {
     setHovered(node);
-  }, []);
+    if (node) prefetchForNode(node.id);
+  }, [prefetchForNode]);
 
   // --- Click handlers ---
   const handleBackgroundClick = useCallback(
@@ -417,6 +571,7 @@ export default function AppTauri() {
 
       const wasPlaying = playingIdRef.current === node.id;
       if (wasPlaying) {
+        setPanelNodeOverride(null);
         setSelectedId(null);
         setMultiSelectedIds([]);
         setPlayingId(null);
@@ -427,24 +582,34 @@ export default function AppTauri() {
         return;
       }
 
-      // Select + play
+      // Flush only the cheap panel state so skeletons paint immediately.
+      // Avoid flushing selectedId/multiSelectedIds/playingId which ripple
+      // into the expensive ForceGraph re-render.
+      flushSync(() => {
+        setPanelNodeOverride(node);
+        setWaveformPeaks([]);
+        setCachedSimilar([]);
+        setPlaybackProgress(0);
+        setPlayError(null);
+      });
+
       setHovered(null);
       setSelectedId(node.id);
       setMultiSelectedIds([node.id]);
-      setPlayError(null);
 
       const seq = ++clickSeqRef.current;
       bridge.clickNode(node.id).then((r) => {
         if (clickSeqRef.current !== seq) return;
-        setPlayingId(r.snapshot.playingId);
-        playingIdRef.current = r.snapshot.playingId;
-        setPlayError(r.snapshot.playError);
+        setPanelNodeOverride(null);
+        setPlayingId(r.playingId ?? node.id);
+        playingIdRef.current = r.playingId ?? node.id;
+        if (r.playError) setPlayError(r.playError);
       }).catch((e) => {
         if (clickSeqRef.current !== seq) return;
         setPlayError(e instanceof Error ? e.message : "playback error");
       });
     },
-    [],
+    [applySnapshot],
   );
 
   // Track latest filters in a ref so rapid filter clicks accumulate correctly
@@ -501,7 +666,7 @@ export default function AppTauri() {
   const selectedNode = selectedId != null
     ? snapshot.nodes.find((n) => n.id === selectedId) ?? null
     : null;
-  const infoNode = hovered ?? selectedNode;
+  const infoNode = panelNodeOverride ?? hovered ?? selectedNode;
 
   return (
     <>
@@ -571,11 +736,19 @@ export default function AppTauri() {
             linkCount={snapshot.links.length}
             onRedraw={() => setRedrawCounter((c) => c + 1)}
           />
-          <InfoPanel node={infoNode} onTagsSaved={bumpGraph} />
-          <AudioPlayer
-            node={selectedNode}
+          <SampleDetailPanel
+            infoNode={infoNode}
+            selectedNode={selectedNode}
+            selectedId={selectedId}
+            isLoading={panelNodeOverride != null}
             playingId={playingId}
-            error={playError}
+            playError={playError}
+            similarNeighbors={cachedSimilar}
+            waveformPeaks={waveformPeaks}
+            playbackProgress={playbackProgress}
+            onTagsSaved={bumpGraph}
+            onTogglePlay={handleTogglePlaySelected}
+            onSimilarSelect={handleSimilarSelect}
           />
         </>
       ) : (

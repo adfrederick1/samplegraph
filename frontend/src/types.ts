@@ -17,6 +17,7 @@ export interface GraphNode {
   fx?: number;
   fy?: number;
   fz?: number;
+  durationMs?: number;
 }
 
 export interface SnapshotLink {
@@ -40,6 +41,12 @@ export interface SelectionState {
 export interface SimilarNeighbor {
   id: number;
   score: number;
+  name: string;
+  genre: string;
+  key: string;
+  type: string;
+  bpm: number;
+  pack: string;
 }
 
 export interface GraphSnapshot {
@@ -67,8 +74,14 @@ export interface GraphSnapshot {
 }
 
 export interface ClickNodeResult {
-  snapshot: GraphSnapshot;
   action: "play" | "stop";
+  playingId: number | null;
+  playError: string | null;
+  selection: {
+    selectedId: number | null;
+    selectedIds: number[];
+    hoveredId: number | null;
+  };
 }
 
 export interface HierarchyNodeRecord {
