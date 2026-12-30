@@ -102,13 +102,13 @@ budget for 60fps.
 - Trade-off: lose custom emissive material on nodes, gain 60fps at scale.
 
 
-## Phase 3: Audition and Playback (Weeks 5-6) -- MOSTLY COMPLETE
+## Phase 3: Audition and Playback (Weeks 5-6) -- COMPLETE
 
-### 3.1 Web Audio Playback -- PARTIALLY COMPLETE
+### 3.1 Web Audio Playback -- COMPLETE
 - Click node to play sample; click again to stop -- COMPLETE (Rust rodio backend)
 - Hover preview (short audition on mouse enter) -- WON'T DO
-- Waveform display for selected sample -- NOT DONE
-- Volume normalization for consistent preview levels -- NOT DONE
+- Waveform display for selected sample -- COMPLETE (SVG bar visualization, gray fill -> white on progress)
+- Volume normalization for consistent preview levels -- COMPLETE (EBU R128 LUFS-based via `ebur128` crate)
 
 ### 3.2 Drag-to-DAW -- COMPLETE
 - ~~Electron `webContents.startDrag()` with file path and drag icon~~
@@ -156,16 +156,17 @@ foundation from Phases 1-4.
   links were corrupting the library's internals; needs reimplementation
   via custom Three.js rendering or the Phase 6.7 matrix architecture)
 
-### 5.3 Top N Similar Samples -- BACKEND COMPLETE, FRONTEND NOT STARTED
+### 5.3 Top N Similar Samples -- COMPLETE
 - When a sample is selected, compute its N most similar neighbors using
-  embedding cosine similarity (CLAP/PANNs) combined with metadata overlap
-  (genre, key, BPM proximity, tag overlap, pack)
-- Display as a dropdown/list in the top bar with play buttons for each result -- NOT DONE
-- Clicking a similar sample in the dropdown selects it in the graph,
-  centers the camera on it, and refreshes the Top N list for the new selection
-- Enables a spatial-then-auditory discovery workflow: find a sample visually
-  in the graph, listen to its neighbors, hop through the similarity chain
-- Ranking blends embedding distance with metadata similarity for best results
+  embedding cosine similarity (CLAP/PANNs)
+- Display as a clickable list in the detail panel below the waveform -- COMPLETE
+- Clicking a similar sample selects it, flies the camera to it (2s
+  animation), and starts playback -- COMPLETE
+- Enriched neighbor metadata: name, genre, key, type, BPM, pack -- COMPLETE
+- Similarity data lives in `similarNeighbors` metadata, never injected
+  into graph links (removed the injection that caused stuck-selection bug)
+- Greedy prefetch: nearest neighbors fetched on hover via lightweight
+  `get_similar` command, cached in a 64-entry LRU -- COMPLETE
 
 ### 5.4 Embedding Projection Mode -- COMPLETE
 - Alternative layout: CLAP/PANNs embeddings projected to 3D via PCA or UMAP
@@ -209,32 +210,28 @@ foundation from Phases 1-4.
 - Graceful path resolution: check original path first, fall back to cache
 - See ADR 07 for rationale
 
-### 6.1 Minimap / Overview -- NOT STARTED
-- Small overview panel showing full graph with viewport indicator
-- Click minimap to jump to that region
-
-### 6.2 Keyboard Shortcuts -- PARTIALLY COMPLETE
-- Space: play/stop selected sample -- NOT DONE
-- Arrow keys: navigate between nodes -- NOT DONE
-- Cmd+F: focus search bar -- NOT DONE
-- Cmd+G: toggle graph/list view -- NOT DONE
-- 1-9: switch graph presets -- NOT DONE
+### 6.1 Keyboard Shortcuts -- MOSTLY COMPLETE
+- Space: play/stop selected sample -- COMPLETE
+- Arrow keys: navigate between nodes (directional, camera-relative) -- COMPLETE
+- 1-9: switch graph presets -- COMPLETE
 - Escape: clear selection -- COMPLETE
 - Shift+P: toggle perf overlay -- COMPLETE
 - Shift+S: screenshot -- COMPLETE
 - Right-click: clear selection -- COMPLETE
+- Cmd+F: focus search bar -- NOT DONE
+- Cmd+G: toggle graph/list view -- NOT DONE
 
-### 6.3 Export Graph as Image -- COMPLETE
+### 6.2 Export Graph as Image -- COMPLETE
 - Screenshot the current graph view as PNG/SVG
 - Useful for sharing or reference
 
-### 6.4 Synth Patch Auditioning (Future) -- NOT STARTED
+### 6.3 Synth Patch Auditioning (Future) -- NOT STARTED
 - Parse `.fxp`/`.fxb` preset files (Serum, Sylenth1)
 - Metadata extraction from preset file headers
 - MIDI-triggered auditioning via hosted VST instance (JUCE bridge)
 - This is a stretch goal requiring significant R&D
 
-### 6.5 Backend Precomputed Layout -- COMPLETE
+### 6.4 Backend Precomputed Layout -- COMPLETE
 - ~~Compute force-directed layout in Python (networkx `spring_layout(dim=3)`
   or igraph) and cache positions to disk~~
 - Compute force-directed layout in Rust and cache positions
@@ -243,42 +240,20 @@ foundation from Phases 1-4.
   render with no blank loading period
 - Layout cached across app launches; recompute only when graph data changes
 
-### 6.6 Orientation-Point Rendering -- NOT STARTED
-- Maintain a focal node ("orientation point") around which the camera orbits
-- Default: graph centroid. On node click: selected node becomes the focus
-- Edge visibility: only render edges within N hops (BFS) of orientation
-  point -- keeps draw calls bounded regardless of total edge count
-- Node dimming: nodes outside the neighborhood fade to low opacity
-- Camera reorientation: smooth fly-to animation centers on the focal node
-
-### 6.7 Custom Three.js Scene (Matrix Architecture) -- NOT STARTED
-- Bypass react-force-graph-3d entirely; use d3-force-3d for layout only
-- Build scene with `InstancedMesh` for nodes + `BufferGeometry LineSegments`
-  for edges; all positions in `Float32Array` for vectorized operations
-- Orientation transform as matrix math: distance from focal point computed
-  via vectorized subtraction + norm on the position array
-- WebGPU compute shaders for force layout + culling
-- Scales to 50k+ nodes at 60fps
-
-### 6.8 Drag-in from External Sources -- NOT STARTED
+### 6.5 Drag-in from External Sources -- NOT STARTED
 - Accept file drops from Finder/Explorer onto the app window
 - Accept folder drops for bulk import
 - Splice folder auto-detection and guided import
 - Run inference to generate tags, embeddings, etc.
 
-### 6.9 Bulk Import Wizard -- NOT STARTED
+### 6.6 Bulk Import Wizard -- NOT STARTED
 - Drop a folder, see progress bar
 - Review auto-detected tags (from Splice or Essentia) in a table
 - Edit/confirm tags before committing to the graph
 - Resume interrupted imports
 
-### 6.10 Multi-User / Sync (Future) -- NOT STARTED
-- Share collections and graph configurations between collaborators
-- Conflict resolution for concurrent edits
-
-
-### 6.11 Audio File Expansion -- NOT STARTED
-- Play more kinds of audio files, like .aif files
+### 6.7 Audio File Expansion -- COMPLETE
+- Play more kinds of audio files, like .aif files -- COMPLETE (AIFF via symphonia, WAV/MP3/FLAC via rodio)
 
 
 ## Phase 7: Compiled Binary Distribution (Future) -- MOSTLY COMPLETE (Tauri migration done)
@@ -349,7 +324,7 @@ ML training.
   - embeddings -- COMPLETE (stored in SQLite, PCA positions applied by Rust)
   - tag inference (not state but still backend) -- ML training in Python, results consumed by Rust
 
-### 7.X (Note) Python Retained for Training
+### 7.X (Note) Python Retained for Training -- COMPLETE
 - Python environment remains for fine-tuning CLAP, training classifier heads,
   UMAP experimentation, and architecture research
 - Workflow: Python trains model -> exports ONNX -> Rust binary consumes at runtime

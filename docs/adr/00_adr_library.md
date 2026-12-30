@@ -13,3 +13,6 @@
 | 09 | [09_pre_ml_tech_debt.md](09_pre_ml_tech_debt.md) | Modularize backend, split CSS, centralize config before ML phase |
 | 10 | [10_clap_classifier_heads.md](10_clap_classifier_heads.md) | Frozen CLAP embeddings plus pack-stratified MLP classifier heads |
 | 11 | [11_post_electron_restructure.md](11_post_electron_restructure.md) | Rename backend/ml layout; shared defaults; remove FastAPI dead code |
+| 12 | [12_lightweight_click_path.md](12_lightweight_click_path.md) | No snapshot rebuild on selection/playback; lightweight ClickNodeResult |
+| 13 | [13_lufs_volume_normalization.md](13_lufs_volume_normalization.md) | EBU R128 LUFS normalization with median-calibrated target |
+| 14 | [14_hover_prefetch_progressive_panel.md](14_hover_prefetch_progressive_panel.md) | Hover prefetch + LRU cache + flushSync skeleton for progressive panel |
