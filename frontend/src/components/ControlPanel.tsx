@@ -1,5 +1,6 @@
 import { PresetSelector } from "./PresetSelector";
 import { EDGE_TYPES } from "../lib/constants";
+import logoSrc from "../assets/logo.png";
 import type {
   ColorBy,
   EdgeType,
@@ -41,7 +42,10 @@ export function ControlPanel({
 
   return (
     <div className="panel panel-left">
-      <h2>SampleGraph</h2>
+      <div className="panel-left-header">
+        <h2>SampleGraph</h2>
+        <img src={logoSrc} alt="SampleGraph logo" className="panel-left-logo" />
+      </div>
       <PresetSelector
         presets={presets}
         onPresetsReload={onPresetsReload}

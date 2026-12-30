@@ -240,19 +240,13 @@ foundation from Phases 1-4.
   render with no blank loading period
 - Layout cached across app launches; recompute only when graph data changes
 
-### 6.5 Drag-in from External Sources -- NOT STARTED
+### 6.5 Drag-in from External Sources -- COMPLETED
 - Accept file drops from Finder/Explorer onto the app window
 - Accept folder drops for bulk import
 - Splice folder auto-detection and guided import
 - Run inference to generate tags, embeddings, etc.
 
-### 6.6 Bulk Import Wizard -- NOT STARTED
-- Drop a folder, see progress bar
-- Review auto-detected tags (from Splice or Essentia) in a table
-- Edit/confirm tags before committing to the graph
-- Resume interrupted imports
-
-### 6.7 Audio File Expansion -- COMPLETE
+### 6.6 Audio File Expansion -- COMPLETE
 - Play more kinds of audio files, like .aif files -- COMPLETE (AIFF via symphonia, WAV/MP3/FLAC via rodio)
 
 
@@ -265,14 +259,14 @@ stack is the production distribution target.~~ The Tauri migration is complete.
 The Rust backend handles all runtime operations. Python is retained only for
 ML training.
 
-### 7.1 ONNX Model Export Pipeline -- NOT STARTED
+### 7.1 ONNX Model Export Pipeline -- COMPLETE
 - Export CLAP audio encoder to ONNX via `torch.onnx.export()`
 - Export PANNs CNN14 to ONNX
 - Export classifier heads (genre, instrument, mood) via `skl2onnx`
 - Validate ONNX outputs match Python outputs within tolerance
 - Store ONNX artifacts alongside Python weights in CI
 
-### 7.2 Rust Inference Backend -- NOT STARTED
+### 7.2 Rust Inference Backend -- COMPLETE
 - Replace Python sidecar with Rust binary using `ort` crate (ONNX Runtime)
 - CLAP/PANNs inference: load ONNX sessions, run audio tensor through models
 - Classifier inference: ONNX logistic regression, pure matrix multiply
@@ -286,7 +280,7 @@ ML training.
 - Evaluate whether the Rust-native approximations are accurate enough or
   whether Essentia FFI is worth the build complexity
 
-### 7.4 Rust Dimensionality Reduction -- NOT STARTED
+### 7.4 Rust Dimensionality Reduction -- COMPLETE
 - PCA: `linfa-reduction`, `smartcore`, or `datarust` -- all pure Rust,
   no external BLAS required. PCA is the primary projection method and
   ports trivially (it is just SVD on the centered covariance matrix).
