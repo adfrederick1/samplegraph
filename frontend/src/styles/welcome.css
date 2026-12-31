@@ -1,0 +1,223 @@
+.welcome-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.72);
+  padding: 1.5rem;
+}
+
+.welcome-scrim--tour {
+  background: rgba(0, 0, 0, 0.82);
+  pointer-events: none;
+}
+
+.welcome-scrim--tour .welcome-panel {
+  pointer-events: auto;
+}
+
+.welcome-panel {
+  width: min(28rem, 100%);
+  max-height: min(85vh, 100%);
+  overflow-y: auto;
+  text-align: center;
+}
+
+.welcome-step-dots {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: center;
+  margin-bottom: 1.5rem;
+}
+
+.welcome-step-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--sg-border-subtle, #444);
+}
+
+.welcome-step-dot.active {
+  background: var(--sg-accent, #7c9cff);
+}
+
+.welcome-title {
+  font-size: 1.75rem;
+  font-weight: 700;
+  margin: 0 0 0.75rem;
+  line-height: 1.2;
+}
+
+.welcome-subtitle {
+  font-size: 0.95rem;
+  color: var(--sg-text-muted, #bbb);
+  margin: 0 0 1.5rem;
+  line-height: 1.5;
+}
+
+.welcome-cta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 1.5rem;
+  gap: 1rem;
+}
+
+.welcome-cta {
+  font-size: 1.1rem;
+  font-weight: 600;
+  padding: 0.85rem 2rem;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  background: var(--sg-accent, #7c9cff);
+  color: #fff;
+  transition: opacity 0.15s ease;
+}
+
+.welcome-cta:hover {
+  opacity: 0.88;
+}
+
+.welcome-cta:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.welcome-importing {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+@keyframes welcome-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.welcome-spinner {
+  width: 2rem;
+  height: 2rem;
+  object-fit: contain;
+  animation: welcome-spin 1.6s linear infinite;
+  flex-shrink: 0;
+}
+
+.welcome-skip {
+  background: none;
+  border: none;
+  color: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+  text-decoration: none;
+  font-size: 0.9rem;
+  padding: 0;
+  white-space: nowrap;
+}
+
+.welcome-skip:hover {
+  color: #fff;
+}
+
+.welcome-splice-path {
+  font-size: 0.8rem;
+  word-break: break-all;
+  color: var(--sg-text-muted, #888);
+  margin: 0.5rem 0;
+}
+
+.welcome-splice-count {
+  font-size: 1rem;
+  font-weight: 600;
+  margin: 0.5rem 0 0;
+}
+
+.welcome-drop-zone {
+  border: 2px dashed var(--sg-border-subtle, #555);
+  border-radius: 10px;
+  padding: 2.5rem 1rem;
+  text-align: center;
+  margin: 1rem 0;
+  color: var(--sg-text-muted, #aaa);
+  font-size: 0.9rem;
+}
+
+/* Splice import progress bar */
+.welcome-progress-section {
+  margin: 1rem 0;
+}
+
+.welcome-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.welcome-progress-bar {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--sg-accent, #7c9cff);
+  transition: width 0.08s linear;
+  min-width: 0;
+}
+
+.welcome-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--sg-text-muted, #aaa);
+}
+
+.welcome-progress-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 75%;
+}
+
+/* Tour spotlight: lift the target above the scrim. Do not set `position` here:
+   panels are already fixed, and overriding it moves them. */
+body.welcome-tour-highlight-left .panel-left {
+  z-index: 42;
+  box-shadow: 0 0 0 4px var(--sg-accent, #7c9cff), 0 0 60px 10px rgba(124, 156, 255, 0.15);
+}
+
+body.welcome-tour-highlight-filter .panel-filter {
+  z-index: 42;
+  box-shadow: 0 0 0 4px var(--sg-accent, #7c9cff), 0 0 60px 10px rgba(124, 156, 255, 0.15);
+}
+
+body.welcome-tour-highlight-detail .panel-detail {
+  z-index: 42;
+  box-shadow: 0 0 0 4px var(--sg-accent, #7c9cff), 0 0 60px 10px rgba(124, 156, 255, 0.15);
+}
+
+body.welcome-tour-highlight-graph .graph-shell {
+  z-index: 42;
+  box-shadow: inset 0 0 0 4px var(--sg-accent, #7c9cff);
+}
+
+.graph-empty-library {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  text-align: center;
+  padding: 2rem;
+  pointer-events: auto;
+}
+
+.graph-empty-library p {
+  margin: 0;
+  max-width: 28rem;
+}

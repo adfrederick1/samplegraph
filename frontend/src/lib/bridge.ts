@@ -1,11 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type {
+  AppStatus,
   EdgeType,
   GraphFilters,
   GraphPreset,
   GraphPresetConfig,
   GraphSnapshot,
+  SpliceDbInfo,
 } from "../types";
 import { httpInvoke } from "./httpInvoke";
 import { isTauri, usesHttpSidecar } from "./tauri";
@@ -44,6 +46,15 @@ async function invokeCommand<T>(command: string, args?: Record<string, unknown>)
 
 export const bridge = {
   isTauri,
+
+  getAppStatus: () => invokeCommand<AppStatus>("get_app_status"),
+
+  discoverSpliceDb: () => invokeCommand<SpliceDbInfo | null>("discover_splice_db"),
+
+  importSpliceCatalog: (path: string) =>
+    invokeCommand<import("../types").IngestResult>("import_splice_catalog", { path }),
+
+  markOnboardingComplete: () => invokeCommand<void>("mark_onboarding_complete"),
 
   getGraphSnapshot: () => invokeCommand<GraphSnapshot>("get_graph_snapshot"),
 

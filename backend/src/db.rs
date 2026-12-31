@@ -34,6 +34,31 @@ impl Database {
         let conn = self.connect()?;
         conn.execute_batch(SCHEMA)?;
         Self::migrate_key_quality(&conn)?;
+        Self::seed_tag_hierarchy_if_empty(&conn)?;
+        Ok(())
+    }
+
+    fn seed_tag_hierarchy_if_empty(conn: &Connection) -> AppResult<()> {
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM tag_hierarchy", [], |r| r.get(0))?;
+        if count > 0 {
+            return Ok(());
+        }
+        #[derive(serde::Deserialize)]
+        struct SeedNode {
+            id: String,
+            label: String,
+            parent_id: Option<String>,
+            dimension: String,
+        }
+        let nodes: Vec<SeedNode> =
+            serde_json::from_str(include_str!("../../shared/tag_hierarchy_seed.json"))
+                .map_err(|e| AppError(format!("parse tag hierarchy seed: {e}")))?;
+        for node in nodes {
+            conn.execute(
+                "INSERT INTO tag_hierarchy (id, label, parent_id, dimension) VALUES (?, ?, ?, ?)",
+                params![node.id, node.label, node.parent_id, node.dimension],
+            )?;
+        }
         Ok(())
     }
 
@@ -441,6 +466,77 @@ impl Database {
         Ok(())
     }
 
+    /// Returns `(sample_id, inserted)` where `inserted` is true for a new row.
+    pub fn upsert_splice_sample(
+        &self,
+        splice_file_hash: &str,
+        local_path: &str,
+        filename: Option<&str>,
+        audio_key: Option<&str>,
+        bpm: Option<i64>,
+        duration_ms: Option<i64>,
+        sample_type: &str,
+        pack_name: Option<&str>,
+        pack_genre: Option<&str>,
+        provider_name: Option<&str>,
+        tags: &[String],
+    ) -> AppResult<(i64, bool)> {
+        let conn = self.connect()?;
+        let existing: Option<i64> = conn
+            .query_row(
+                "SELECT id FROM samples WHERE splice_file_hash = ?",
+                [splice_file_hash],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let inserted = existing.is_none();
+        conn.execute(
+            "INSERT INTO samples (
+                splice_file_hash, local_path, filename, audio_key, bpm, duration_ms,
+                sample_type, pack_name, pack_genre, provider_name
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(splice_file_hash) DO UPDATE SET
+                local_path = excluded.local_path,
+                filename = excluded.filename,
+                audio_key = excluded.audio_key,
+                bpm = excluded.bpm,
+                duration_ms = excluded.duration_ms,
+                sample_type = excluded.sample_type,
+                pack_name = excluded.pack_name,
+                pack_genre = excluded.pack_genre,
+                provider_name = excluded.provider_name",
+            params![
+                splice_file_hash,
+                local_path,
+                filename,
+                audio_key,
+                bpm,
+                duration_ms,
+                sample_type,
+                pack_name,
+                pack_genre,
+                provider_name
+            ],
+        )?;
+        let sample_id = if let Some(id) = existing {
+            id
+        } else {
+            conn.query_row(
+                "SELECT id FROM samples WHERE splice_file_hash = ?",
+                [splice_file_hash],
+                |r| r.get(0),
+            )?
+        };
+        conn.execute("DELETE FROM sample_tags WHERE sample_id = ?", [sample_id])?;
+        for tag in tags {
+            conn.execute(
+                "INSERT INTO sample_tags (sample_id, tag) VALUES (?, ?)",
+                params![sample_id, tag],
+            )?;
+        }
+        Ok((sample_id, inserted))
+    }
+
     pub fn insert_sample(
         &self,
         local_path: &str,
@@ -510,13 +606,38 @@ impl Database {
                 "INSERT OR IGNORE INTO sample_tags (sample_id, tag) VALUES (?, ?)",
                 params![sample_id, tag],
             )?;
-            conn.execute(
-                "INSERT OR IGNORE INTO sample_canonical_tags (sample_id, hierarchy_tag_id, source)
-                 VALUES (?, ?, 'inferred')",
-                params![sample_id, tag],
-            )?;
+            let known: Option<i64> = conn
+                .query_row(
+                    "SELECT 1 FROM tag_hierarchy WHERE id = ?",
+                    [tag],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if known.is_some() {
+                conn.execute(
+                    "INSERT OR IGNORE INTO sample_canonical_tags (sample_id, hierarchy_tag_id, source)
+                     VALUES (?, ?, 'inferred')",
+                    params![sample_id, tag],
+                )?;
+            }
         }
         Ok(())
+    }
+
+    /// Samples that already have both an embedding and PCA coordinates.
+    pub fn placed_sample_ids(
+        &self,
+        model_id: &str,
+    ) -> AppResult<std::collections::HashSet<i64>> {
+        let conn = self.connect()?;
+        let mut stmt = conn.prepare(
+            "SELECT sample_id FROM sample_embeddings
+             WHERE model_id = ? AND pca_x IS NOT NULL",
+        )?;
+        let ids = stmt
+            .query_map([model_id], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        Ok(ids)
     }
 
     pub fn count_embeddings(&self, model_id: &str) -> AppResult<usize> {
@@ -593,5 +714,27 @@ mod tests {
         let path = dir.path().join("test.db");
         let db = Database::open(&path).unwrap();
         assert_eq!(db.count_samples().unwrap(), 0);
+    }
+
+    #[test]
+    fn seeds_tag_hierarchy_on_first_open() {
+        let dir = tempdir().unwrap();
+        let db = Database::open(&dir.path().join("test.db")).unwrap();
+        let conn = db.connect().unwrap();
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM tag_hierarchy", [], |r| r.get(0))
+            .unwrap();
+        assert!(count > 50, "expected seeded hierarchy, got {count}");
+    }
+
+    #[test]
+    fn insert_inferred_tags_tolerates_unknown_hierarchy_ids() {
+        let dir = tempdir().unwrap();
+        let db = Database::open(&dir.path().join("test.db")).unwrap();
+        let id = db
+            .insert_sample("/tmp/a.wav", "a.wav", "one_shot", None, None, None)
+            .unwrap();
+        db.insert_inferred_tags(id, &["not.in.seed".into(), "instrument.kick".into()])
+            .unwrap();
     }
 }

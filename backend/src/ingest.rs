@@ -9,7 +9,7 @@ use crate::state::{IngestProgress, IngestStage};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-const CLAP_MODEL_NAME: &str = "laion/clap-htsat-unfused";
+pub(crate) const CLAP_MODEL_NAME: &str = "laion/clap-htsat-unfused";
 
 fn set_progress(progress: &Arc<Mutex<IngestProgress>>, update: impl FnOnce(&mut IngestProgress)) {
     if let Ok(mut g) = progress.lock() {
@@ -150,7 +150,7 @@ pub fn run_ingest(paths: Vec<String>, progress: Arc<Mutex<IngestProgress>>) -> A
     })
 }
 
-fn bootstrap_transform_from_embeddings(db: &Database, model_id: &str) -> AppResult<PcaTransform> {
+pub(crate) fn bootstrap_transform_from_embeddings(db: &Database, model_id: &str) -> AppResult<PcaTransform> {
     let all = db.get_all_embedding_vectors(model_id)?;
     if all.len() < 3 {
         return Ok(PcaTransform {
@@ -185,7 +185,6 @@ pub fn needs_sync(db: &Database, splice_fingerprint: &str) -> AppResult<bool> {
 }
 
 /// Record a successful sync fingerprint (full Splice ingest is run offline via Python ML tooling).
-#[allow(dead_code)]
 pub fn mark_synced(db: &Database, splice_fingerprint: &str) -> AppResult<()> {
     db.set_app_metadata(FINGERPRINT_KEY, splice_fingerprint)
 }
@@ -203,6 +202,59 @@ mod tests {
         mark_synced(&db, "fp1").unwrap();
         assert!(!needs_sync(&db, "fp1").unwrap());
         assert!(needs_sync(&db, "fp2").unwrap());
+    }
+
+    fn collect_audio_paths_under(root: &Path) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                let lower = path.to_string_lossy().to_lowercase();
+                if [".wav", ".mp3", ".flac", ".aiff", ".aif", ".ogg"]
+                    .iter()
+                    .any(|ext| lower.ends_with(ext))
+                {
+                    out.push(path.to_string_lossy().into_owned());
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    #[test]
+    #[ignore = "requires repo nonsplice_samples_test fixtures"]
+    fn nonsplice_fixture_ingest_succeeds() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("nonsplice_samples_test");
+        if !root.is_dir() {
+            eprintln!("skip: {:?}", root);
+            return;
+        }
+        let dir = tempdir().unwrap();
+        std::env::set_var("SAMPLEGRAPH_DATA_DIR", dir.path());
+        let paths = collect_audio_paths_under(&root);
+        assert!(!paths.is_empty(), "expected audio under {:?}", root);
+        let progress = Arc::new(Mutex::new(IngestProgress::default()));
+        let output = run_ingest(paths.clone(), progress).expect("run_ingest should not fail");
+        eprintln!("added={} errors={:?}", output.added_count, output.errors);
+        assert!(
+            output.errors.is_empty(),
+            "unexpected ingest errors: {:?}",
+            output.errors
+        );
+        assert_eq!(output.added_count, paths.len());
+        std::env::remove_var("SAMPLEGRAPH_DATA_DIR");
     }
 
     #[test]

@@ -1,8 +1,9 @@
 use crate::error::AppResult;
 use crate::models::{
-    ClickNodeResult, GraphFilters, GraphPreset, GraphSnapshot, IngestProgressResponse,
+    AppStatus, ClickNodeResult, GraphFilters, GraphPreset, GraphSnapshot, IngestProgressResponse,
     IngestResult, SelectionState,
 };
+use crate::splice::{self, SpliceDbInfo};
 use crate::state::AppState;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -467,6 +468,59 @@ pub fn ingest_progress(state: State<SharedState>) -> Result<IngestProgressRespon
         files_total: p.files_total,
         files_done: p.files_done,
         stage_detail: p.stage_detail.clone(),
+    })
+}
+
+#[tauri::command]
+pub fn get_app_status(state: State<SharedState>) -> Result<AppStatus, String> {
+    with_state(&state, |app| {
+        Ok(AppStatus {
+            sample_count: app.db.count_samples()?,
+            is_first_run: splice::is_first_run(&app.db)?,
+        })
+    })
+}
+
+#[tauri::command]
+pub fn discover_splice_db() -> Result<Option<SpliceDbInfo>, String> {
+    splice::discover_splice_sounds_db().map_err(|e| e.0)
+}
+
+#[tauri::command]
+pub async fn import_splice_catalog(
+    state: State<'_, SharedState>,
+    path: String,
+) -> Result<IngestResult, String> {
+    let progress = {
+        let guard = state
+            .lock()
+            .map_err(|_| "state lock poisoned".to_string())?;
+        guard.ingest_progress.clone()
+    };
+    let splice_path = PathBuf::from(path);
+    let output = tauri::async_runtime::spawn_blocking(move || {
+        splice::import_splice_catalog(&splice_path, Some(progress))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.0)?;
+    with_state(&state, |app| {
+        app.invalidate_graph();
+        let snapshot = app.rebuild_snapshot()?;
+        Ok(IngestResult {
+            added_count: output.added_count,
+            errors: output.errors,
+            snapshot,
+        })
+    })
+}
+
+#[tauri::command]
+pub fn mark_onboarding_complete(state: State<SharedState>) -> Result<(), String> {
+    with_state(&state, |app| {
+        app.db
+            .set_app_metadata(splice::ONBOARDING_COMPLETE_KEY, "1")?;
+        Ok(())
     })
 }
 

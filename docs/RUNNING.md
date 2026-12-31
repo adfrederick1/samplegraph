@@ -35,6 +35,23 @@ make build
 Produces a desktop bundle under `backend/target/release/bundle/`.
 For signing, notarization, and tester install steps, see [DISTRIBUTION.md](DISTRIBUTION.md).
 
+### Reset library data (onboarding / clean install tests)
+
+Release builds always use `~/Library/Application Support/SampleGraph/` — copying a new
+`.app` or `.dmg` install does **not** reset your library.
+
+```bash
+# Quit SampleGraph, then:
+make reset-prod-data
+```
+
+For `make dev`, if `data/samplegraph.db` exists in the repo, that file is used instead
+of App Support:
+
+```bash
+make reset-dev-data
+```
+
 ## Running Tests
 
 ```bash

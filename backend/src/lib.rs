@@ -14,6 +14,7 @@ mod layout;
 mod models;
 mod palette;
 mod snapshot;
+pub mod splice;
 pub mod state;
 
 use state::AppState;
@@ -136,6 +137,10 @@ pub fn run() {
             commands::save_screenshot,
             commands::ingest_samples,
             commands::ingest_progress,
+            commands::get_app_status,
+            commands::discover_splice_db,
+            commands::import_splice_catalog,
+            commands::mark_onboarding_complete,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

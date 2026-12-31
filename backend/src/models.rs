@@ -221,6 +221,13 @@ pub struct IngestResult {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct AppStatus {
+    pub sample_count: i64,
+    pub is_first_run: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct IngestProgressResponse {
     pub stage: String,
     pub files_total: usize,

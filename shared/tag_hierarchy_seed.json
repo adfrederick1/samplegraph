@@ -1,0 +1,722 @@
+[
+  {
+    "id": "genre.electronic",
+    "label": "Electronic",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.house",
+    "label": "House",
+    "parent_id": "genre.electronic",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.deep_house",
+    "label": "Deep House",
+    "parent_id": "genre.house",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.tech_house",
+    "label": "Tech House",
+    "parent_id": "genre.house",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.progressive_house",
+    "label": "Progressive House",
+    "parent_id": "genre.house",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.tropical_house",
+    "label": "Tropical House",
+    "parent_id": "genre.house",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.future_house",
+    "label": "Future House",
+    "parent_id": "genre.house",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.big_room_house",
+    "label": "Big Room House",
+    "parent_id": "genre.house",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.slap_house",
+    "label": "Slap House",
+    "parent_id": "genre.house",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.electro_house",
+    "label": "Electro House",
+    "parent_id": "genre.house",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.afro_house",
+    "label": "Afro House",
+    "parent_id": "genre.house",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.melodic_house",
+    "label": "Melodic House",
+    "parent_id": "genre.house",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.stutter_house",
+    "label": "Stutter House",
+    "parent_id": "genre.house",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.bass_house",
+    "label": "Bass House",
+    "parent_id": "genre.house",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.funky_house",
+    "label": "Funky House",
+    "parent_id": "genre.house",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.techno",
+    "label": "Techno",
+    "parent_id": "genre.electronic",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.melodic_techno",
+    "label": "Melodic Techno",
+    "parent_id": "genre.techno",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.trance",
+    "label": "Trance",
+    "parent_id": "genre.electronic",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.psy_trance",
+    "label": "Psy Trance",
+    "parent_id": "genre.trance",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.progressive_trance",
+    "label": "Progressive Trance",
+    "parent_id": "genre.trance",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.drum_and_bass",
+    "label": "Drum and Bass",
+    "parent_id": "genre.electronic",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.neurofunk",
+    "label": "Neurofunk",
+    "parent_id": "genre.drum_and_bass",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.jungle",
+    "label": "Jungle",
+    "parent_id": "genre.drum_and_bass",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.dubstep",
+    "label": "Dubstep",
+    "parent_id": "genre.electronic",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.tearout_dubstep",
+    "label": "Tearout Dubstep",
+    "parent_id": "genre.dubstep",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.edm",
+    "label": "EDM",
+    "parent_id": "genre.electronic",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.future_bass",
+    "label": "Future Bass",
+    "parent_id": "genre.electronic",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.uk_garage",
+    "label": "UK Garage",
+    "parent_id": "genre.electronic",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.speed_garage",
+    "label": "Speed Garage",
+    "parent_id": "genre.uk_garage",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.bass_music",
+    "label": "Bass Music",
+    "parent_id": "genre.electronic",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.breakbeat",
+    "label": "Breakbeat",
+    "parent_id": "genre.electronic",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.breakcore",
+    "label": "Breakcore",
+    "parent_id": "genre.breakbeat",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.idm",
+    "label": "IDM",
+    "parent_id": "genre.electronic",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.chiptune",
+    "label": "Chiptune",
+    "parent_id": "genre.electronic",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.hip_hop",
+    "label": "Hip Hop",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.trap",
+    "label": "Trap",
+    "parent_id": "genre.hip_hop",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.trap_edm",
+    "label": "Trap EDM",
+    "parent_id": "genre.trap",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.drill",
+    "label": "Drill",
+    "parent_id": "genre.trap",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.uk_drill",
+    "label": "UK Drill",
+    "parent_id": "genre.trap",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.drift_phonk",
+    "label": "Drift Phonk",
+    "parent_id": "genre.trap",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.rage",
+    "label": "Rage",
+    "parent_id": "genre.trap",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.boom_bap",
+    "label": "Boom Bap",
+    "parent_id": "genre.hip_hop",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.lo_fi_hip_hop",
+    "label": "Lo-fi Hip Hop",
+    "parent_id": "genre.hip_hop",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.pop",
+    "label": "Pop",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.hyperpop",
+    "label": "Hyperpop",
+    "parent_id": "genre.pop",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.synth_pop",
+    "label": "Synth-Pop",
+    "parent_id": "genre.pop",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.indie_pop",
+    "label": "Indie Pop",
+    "parent_id": "genre.pop",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.indie_electronic",
+    "label": "Indie Electronic",
+    "parent_id": "genre.electronic",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.rnb",
+    "label": "RnB",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.soul",
+    "label": "Soul",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.neo_soul",
+    "label": "Neo Soul",
+    "parent_id": "genre.soul",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.future_soul",
+    "label": "Future Soul",
+    "parent_id": "genre.soul",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.disco",
+    "label": "Disco",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.nu_disco",
+    "label": "Nu Disco",
+    "parent_id": "genre.disco",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.funk",
+    "label": "Funk",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.jazz",
+    "label": "Jazz",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.rock",
+    "label": "Rock",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.heavy_metal",
+    "label": "Heavy Metal",
+    "parent_id": "genre.rock",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.ambient",
+    "label": "Ambient",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.chillout",
+    "label": "Chillout",
+    "parent_id": "genre.ambient",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.downtempo",
+    "label": "Downtempo",
+    "parent_id": "genre.ambient",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.synthwave",
+    "label": "Synthwave",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.cinematic",
+    "label": "Cinematic",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.science_fiction",
+    "label": "Science Fiction",
+    "parent_id": "genre.cinematic",
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.game_audio",
+    "label": "Game Audio",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.reggaeton",
+    "label": "Reggaeton",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.afropop_and_afrobeats",
+    "label": "Afropop & Afrobeats",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.amapiano",
+    "label": "Amapiano",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "genre.dancehall",
+    "label": "Dancehall",
+    "parent_id": null,
+    "dimension": "genre"
+  },
+  {
+    "id": "instrument.drums",
+    "label": "Drums / Percussion",
+    "parent_id": null,
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.kick",
+    "label": "Kick",
+    "parent_id": "instrument.drums",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.snare",
+    "label": "Snare",
+    "parent_id": "instrument.drums",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.hihat",
+    "label": "Hi-Hat",
+    "parent_id": "instrument.drums",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.closed_hihat",
+    "label": "Closed Hi-Hat",
+    "parent_id": "instrument.hihat",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.open_hihat",
+    "label": "Open Hi-Hat",
+    "parent_id": "instrument.hihat",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.clap",
+    "label": "Clap",
+    "parent_id": "instrument.drums",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.cymbal",
+    "label": "Cymbal",
+    "parent_id": "instrument.drums",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.crash",
+    "label": "Crash",
+    "parent_id": "instrument.cymbal",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.tom",
+    "label": "Tom",
+    "parent_id": "instrument.drums",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.rim",
+    "label": "Rim / Sidestick",
+    "parent_id": "instrument.drums",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.percussion",
+    "label": "Percussion",
+    "parent_id": "instrument.drums",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.shaker",
+    "label": "Shaker",
+    "parent_id": "instrument.percussion",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.snap",
+    "label": "Snap",
+    "parent_id": "instrument.drums",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.drum_machine",
+    "label": "Drum Machine",
+    "parent_id": "instrument.drums",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.808",
+    "label": "808 Bass",
+    "parent_id": "instrument.drum_machine",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.synth",
+    "label": "Synth",
+    "parent_id": null,
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.bass",
+    "label": "Bass",
+    "parent_id": null,
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.guitar",
+    "label": "Guitar",
+    "parent_id": null,
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.keys",
+    "label": "Keys / Piano",
+    "parent_id": null,
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.piano",
+    "label": "Piano",
+    "parent_id": "instrument.keys",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.vocals",
+    "label": "Vocals",
+    "parent_id": null,
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.male_vocal",
+    "label": "Male Vocal",
+    "parent_id": "instrument.vocals",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.female_vocal",
+    "label": "Female Vocal",
+    "parent_id": "instrument.vocals",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.choir",
+    "label": "Choir",
+    "parent_id": "instrument.vocals",
+    "dimension": "instrument"
+  },
+  {
+    "id": "instrument.brass",
+    "label": "Brass / Woodwinds",
+    "parent_id": null,
+    "dimension": "instrument"
+  },
+  {
+    "id": "role.melody",
+    "label": "Melody",
+    "parent_id": null,
+    "dimension": "role"
+  },
+  {
+    "id": "role.chords",
+    "label": "Chords / Harmony",
+    "parent_id": null,
+    "dimension": "role"
+  },
+  {
+    "id": "role.groove",
+    "label": "Rhythm / Groove",
+    "parent_id": null,
+    "dimension": "role"
+  },
+  {
+    "id": "role.tops",
+    "label": "Tops",
+    "parent_id": "role.groove",
+    "dimension": "role"
+  },
+  {
+    "id": "role.fill",
+    "label": "Fill",
+    "parent_id": "role.groove",
+    "dimension": "role"
+  },
+  {
+    "id": "role.pad",
+    "label": "Pad / Texture",
+    "parent_id": null,
+    "dimension": "role"
+  },
+  {
+    "id": "role.hook",
+    "label": "Hook",
+    "parent_id": null,
+    "dimension": "role"
+  },
+  {
+    "id": "role.songstarter",
+    "label": "Songstarter",
+    "parent_id": null,
+    "dimension": "role"
+  },
+  {
+    "id": "role.melodic_stack",
+    "label": "Melodic Stack",
+    "parent_id": null,
+    "dimension": "role"
+  },
+  {
+    "id": "fx.fx",
+    "label": "FX",
+    "parent_id": null,
+    "dimension": "fx"
+  },
+  {
+    "id": "fx.riser",
+    "label": "Riser",
+    "parent_id": "fx.fx",
+    "dimension": "fx"
+  },
+  {
+    "id": "fx.impact",
+    "label": "Impact",
+    "parent_id": "fx.fx",
+    "dimension": "fx"
+  },
+  {
+    "id": "fx.sweep",
+    "label": "Sweep",
+    "parent_id": "fx.fx",
+    "dimension": "fx"
+  },
+  {
+    "id": "fx.texture",
+    "label": "Texture / Atmosphere",
+    "parent_id": null,
+    "dimension": "fx"
+  },
+  {
+    "id": "fx.drone",
+    "label": "Drone",
+    "parent_id": "fx.texture",
+    "dimension": "fx"
+  },
+  {
+    "id": "fx.atmosphere",
+    "label": "Atmosphere",
+    "parent_id": "fx.texture",
+    "dimension": "fx"
+  },
+  {
+    "id": "fx.foley",
+    "label": "Foley",
+    "parent_id": null,
+    "dimension": "fx"
+  },
+  {
+    "id": "character.processing",
+    "label": "Processing",
+    "parent_id": null,
+    "dimension": "character"
+  },
+  {
+    "id": "character.wet",
+    "label": "Wet",
+    "parent_id": "character.processing",
+    "dimension": "character"
+  },
+  {
+    "id": "character.dry",
+    "label": "Dry",
+    "parent_id": "character.processing",
+    "dimension": "character"
+  },
+  {
+    "id": "character.distorted",
+    "label": "Distorted",
+    "parent_id": "character.processing",
+    "dimension": "character"
+  },
+  {
+    "id": "character.lo_fi",
+    "label": "Lo-fi",
+    "parent_id": "character.processing",
+    "dimension": "character"
+  },
+  {
+    "id": "character.retro",
+    "label": "Retro",
+    "parent_id": null,
+    "dimension": "character"
+  },
+  {
+    "id": "character.tonal",
+    "label": "Tonal",
+    "parent_id": null,
+    "dimension": "character"
+  },
+  {
+    "id": "character.punchy",
+    "label": "Punchy",
+    "parent_id": null,
+    "dimension": "character"
+  }
+]

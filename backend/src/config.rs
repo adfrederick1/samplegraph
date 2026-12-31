@@ -90,6 +90,18 @@ pub fn db_path() -> PathBuf {
     data_dir().join("samplegraph.db")
 }
 
+pub fn splice_db_override_path() -> Option<PathBuf> {
+    for key in ["SAMPLEGRAPH_SPLICE_DB", "SPLICE_SOUNDS_DB"] {
+        if let Ok(dir) = env::var(key) {
+            let path = PathBuf::from(dir);
+            if path.is_file() {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
 pub fn models_onnx_dir() -> PathBuf {
     if let Ok(dir) = env::var("SAMPLEGRAPH_ONNX_DIR") {
         return PathBuf::from(dir);

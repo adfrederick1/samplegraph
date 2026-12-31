@@ -80,6 +80,16 @@ export interface IngestProgressResponse {
   stageDetail: string;
 }
 
+export interface AppStatus {
+  sampleCount: number;
+  isFirstRun: boolean;
+}
+
+export interface SpliceDbInfo {
+  path: string;
+  sampleCount: number;
+}
+
 export interface IngestResult {
   addedCount: number;
   errors: string[];

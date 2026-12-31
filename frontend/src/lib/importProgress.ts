@@ -50,6 +50,10 @@ export const AUDIO_EXTENSIONS = new Set([
 
 export function filterAudioPaths(paths: string[]): string[] {
   return paths.filter((p) => {
+    const base = p.split(/[/\\]/).pop()?.toLowerCase() ?? "";
+    if (base === ".ds_store" || base.startsWith("._")) {
+      return false;
+    }
     const lower = p.toLowerCase();
     for (const ext of AUDIO_EXTENSIONS) {
       if (lower.endsWith(ext)) {

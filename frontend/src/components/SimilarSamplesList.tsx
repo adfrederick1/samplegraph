@@ -1,7 +1,8 @@
 import type { SimilarNeighbor } from "../types";
 
 interface Props {
-  neighbors: SimilarNeighbor[];
+  /** null while loading; empty when there are no matches. */
+  neighbors: SimilarNeighbor[] | null;
   onSelect: (id: number) => void;
 }
 
@@ -36,8 +37,16 @@ export function SimilarSamplesSkeleton() {
 }
 
 export function SimilarSamplesList({ neighbors, onSelect }: Props) {
-  if (neighbors.length === 0) {
+  if (neighbors === null) {
     return <SimilarSamplesSkeleton />;
+  }
+  if (neighbors.length === 0) {
+    return (
+      <div className="similar-samples">
+        <h4 className="similar-samples-heading">Similar samples</h4>
+        <p className="hint">No similar samples found</p>
+      </div>
+    );
   }
 
   return (

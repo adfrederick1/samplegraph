@@ -1,4 +1,4 @@
-use crate::audio::DecodedPcm;
+use crate::audio::{mono_samples, DecodedPcm};
 use crate::error::{AppError, AppResult};
 use ndarray::Array4;
 use rustfft::num_complex::Complex;
@@ -82,7 +82,7 @@ impl PreprocessConfig {
         let mut planner = FftPlanner::<f32>::new();
         let fft = planner.plan_fft_forward(n_fft);
 
-        let filters = &self.mel_filters_slaney;
+        let bands = self.mel_bands();
         let mut mel_spec = vec![vec![0.0f32; n_mels]; frames];
 
         for frame_idx in 0..frames {
@@ -97,11 +97,10 @@ impl PreprocessConfig {
             for (i, c) in buffer.iter().take(n_freq).enumerate() {
                 power[i] = c.norm_sqr();
             }
-            for mel_idx in 0..n_mels {
+            for (mel_idx, (first, weights)) in bands.iter().enumerate() {
                 let mut sum = 0.0f32;
-                for freq_idx in 0..n_freq {
-                    let w = filters[freq_idx][mel_idx] as f32;
-                    sum += w * power[freq_idx];
+                for (w, p) in weights.iter().zip(&power[*first..]) {
+                    sum += w * p;
                 }
                 mel_spec[frame_idx][mel_idx] = sum;
             }
@@ -114,6 +113,25 @@ impl PreprocessConfig {
         }
         mel_spec
     }
+
+    /// Each mel band as its first frequency bin and the weights from there to its last
+    /// non-zero bin. The filter bank is about 98% zeros, so this skips most of the work.
+    fn mel_bands(&self) -> Vec<(usize, Vec<f32>)> {
+        let filters = &self.mel_filters_slaney;
+        (0..self.feature_size as usize)
+            .map(|mel| {
+                let first = filters.iter().position(|row| row[mel] != 0.0);
+                let last = filters.iter().rposition(|row| row[mel] != 0.0);
+                match (first, last) {
+                    (Some(first), Some(last)) => (
+                        first,
+                        filters[first..=last].iter().map(|row| row[mel] as f32).collect(),
+                    ),
+                    _ => (0, Vec::new()),
+                }
+            })
+            .collect()
+    }
 }
 
 fn pcm_to_fixed_waveform(
@@ -121,15 +139,8 @@ fn pcm_to_fixed_waveform(
     target_sr: u32,
     max_samples: u32,
 ) -> AppResult<Vec<f32>> {
-    let channels = pcm.channels.max(1) as usize;
-    let mut mono: Vec<f32> = pcm
-        .interleaved
-        .chunks_exact(channels)
-        .map(|ch| {
-            let s = ch[0] as f32 / i16::MAX as f32;
-            s
-        })
-        .collect();
+    // Average the channels, as load_audio does for the training embeddings.
+    let mut mono = mono_samples(pcm);
 
     if pcm.sample_rate != target_sr {
         mono = resample_linear(&mono, pcm.sample_rate, target_sr);
@@ -188,4 +199,42 @@ fn reflect_pad_waveform(wave: &[f32], pad: usize) -> Vec<f32> {
         out.push(wave.get(idx).copied().unwrap_or(*wave.last().unwrap_or(&0.0)));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stereo_is_averaged_not_left_only() {
+        let pcm = DecodedPcm {
+            interleaved: vec![0, i16::MAX, 0, i16::MAX],
+            channels: 2,
+            sample_rate: 48_000,
+        };
+        let wave = pcm_to_fixed_waveform(&pcm, 48_000, 4).unwrap();
+        assert_eq!(wave, vec![0.5, 0.5, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn mel_bands_rebuild_the_full_filter_bank() {
+        let dir = crate::config::models_onnx_dir();
+        if !dir.join("clap_preprocess.json").is_file() {
+            eprintln!("skip: onnx models missing");
+            return;
+        }
+        let cfg = PreprocessConfig::load_from_dir(&dir).unwrap();
+        let bands = cfg.mel_bands();
+        assert_eq!(bands.len(), cfg.feature_size as usize);
+        for (mel, (first, weights)) in bands.iter().enumerate() {
+            for (freq, row) in cfg.mel_filters_slaney.iter().enumerate() {
+                let banded = freq
+                    .checked_sub(*first)
+                    .and_then(|i| weights.get(i))
+                    .copied()
+                    .unwrap_or(0.0);
+                assert_eq!(banded, row[mel] as f32, "mel {mel} freq {freq}");
+            }
+        }
+    }
 }

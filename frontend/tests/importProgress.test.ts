@@ -12,6 +12,11 @@ describe("importProgress", () => {
     expect(filterAudioPaths(paths)).toEqual(["/a.wav", "/c.flac"]);
   });
 
+  it("drops macOS metadata files", () => {
+    const paths = ["/folder/.DS_Store", "/folder/._kick.wav", "/folder/kick.wav"];
+    expect(filterAudioPaths(paths)).toEqual(["/folder/kick.wav"]);
+  });
+
   it("omits outbound drag-to-DAW paths from ingest drops", () => {
     const outbound = ["/User/Sounds/kick.wav", "/User/Sounds/snare.WAV"];
     const dropped = [

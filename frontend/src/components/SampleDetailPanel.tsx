@@ -13,7 +13,7 @@ interface Props {
   isLoading?: boolean;
   playingId: number | null;
   playError: string | null;
-  similarNeighbors: SimilarNeighbor[];
+  similarNeighbors: SimilarNeighbor[] | null;
   waveformPeaks: number[];
   playbackProgress: number;
   onTagsSaved?: () => void;

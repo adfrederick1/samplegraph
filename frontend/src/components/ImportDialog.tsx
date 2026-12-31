@@ -14,6 +14,7 @@ export function ImportDialog({ paths, onClose }: Props) {
   const [label, setLabel] = useState("Reading audio files...");
   const [done, setDone] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const [fatalError, setFatalError] = useState<string | null>(null);
   const targetRef = useRef(0);
   const mountedRef = useRef(true);
 
@@ -51,13 +52,28 @@ export function ImportDialog({ paths, onClose }: Props) {
         targetRef.current = 100;
         setPercent(100);
         setErrors(result.errors);
-        setLabel(`Added ${result.addedCount} samples to your graph`);
+        const failed = result.errors.length;
+        if (result.addedCount > 0) {
+          if (failed > 0) {
+            setLabel(
+              `Added ${result.addedCount} of ${paths.length} samples (${failed} failed)`,
+            );
+          } else {
+            setLabel(`Added ${result.addedCount} samples to your graph`);
+          }
+        } else if (failed > 0) {
+          setLabel("No samples were imported");
+        } else {
+          setLabel("No new samples to add");
+        }
         setDone(true);
         (window as Window & { __lastIngestSnapshot?: GraphSnapshot }).__lastIngestSnapshot =
           result.snapshot;
       } catch (e) {
         if (mountedRef.current) {
-          setErrors([e instanceof Error ? e.message : String(e)]);
+          const message = e instanceof Error ? e.message : String(e);
+          setFatalError(message);
+          setErrors((prev) => (prev.length > 0 ? prev : [message]));
           setLabel("Import failed");
           setDone(true);
         }
@@ -83,6 +99,10 @@ export function ImportDialog({ paths, onClose }: Props) {
     onClose(snap);
   };
 
+  const hasSnapshot = Boolean(
+    (window as Window & { __lastIngestSnapshot?: GraphSnapshot }).__lastIngestSnapshot,
+  );
+
   return (
     <div className="import-dialog-scrim">
       <div className="import-dialog panel">
@@ -94,12 +114,22 @@ export function ImportDialog({ paths, onClose }: Props) {
           <span className="import-stage-label">{label}</span>
           <span>{Math.round(percent)}%</span>
         </div>
+        {fatalError ? <p className="hint error-hint">{fatalError}</p> : null}
         {errors.length > 0 ? (
-          <div className="import-errors">{errors.length} file(s) had errors</div>
+          <div className="import-errors">
+            <p className="import-errors-title">
+              {errors.length} file{errors.length === 1 ? "" : "s"} had errors
+            </p>
+            <ul className="import-errors-list">
+              {errors.map((err) => (
+                <li key={err}>{err}</li>
+              ))}
+            </ul>
+          </div>
         ) : null}
         {done ? (
           <button type="button" className="import-close-btn" onClick={handleClose}>
-            Close
+            {hasSnapshot && errors.length > 0 ? "Continue" : "Close"}
           </button>
         ) : null}
       </div>

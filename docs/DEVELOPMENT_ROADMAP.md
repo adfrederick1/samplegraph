@@ -40,22 +40,19 @@ presets). As sounds are ingested, we will compute embeddings and PCA for sonic s
 
 ### 2. First-run library population (Splice or drag-in)
 
-- [ ] **Auto-detect Splice `sounds.db`** on launch (macOS and Windows paths,
-  env `SAMPLEGRAPH_SPLICE_DB` / `SPLICE_SOUNDS_DB`). Port discovery logic from
-  `ml/samplegraph/config.py` into the Rust app (read-only SQLite). See
-  [ADR 03](adr/03_splice_db_direct_read.md).
-- [ ] **Catalog import into `samplegraph.db`**: If Splice DB is found and
-  fingerprint changed (see `ingest::needs_sync` in Rust), merge catalog
-  metadata and paths into SampleGraph’s DB—not only a dev-time Python workflow.
-  Incremental sync on subsequent launches.
-- [ ] **No Splice path**: Clear empty state; user adds library via **drag/drop**
-  (files/folders) using existing `ingest_samples` + import UI. No prerequisite
-  to clone the repo or copy a prebuilt DB by hand.
-- [ ] **First-run UX**: Short copy explaining Splice auto-import vs drag-in;
-  avoid silent empty graph when DB has zero samples.
+- [x] **Auto-detect Splice `sounds.db`**: Opt-in search via `discover_splice_db`
+  (macOS/Windows paths, env overrides). Rust port in `backend/src/splice.rs`.
+  See [ADR 03](adr/03_splice_db_direct_read.md), [ADR 18](adr/18_first_run_onboarding_flow.md).
+- [x] **Catalog import into `samplegraph.db`**: `import_splice_catalog` merges
+  metadata; fingerprint stored via `mark_synced`. Incremental re-import on
+  user action; launch-time auto-sync deferred.
+- [x] **No Splice path**: Empty-library UI plus drag/drop via existing ingest.
+- [x] **First-run UX**: `WelcomeFlow` (Splice opt-in, drag-in, tags, graph tour).
 - [ ] **Full Audio Cache**: To protect against vendor lock-in, save audio files
   in database. Consolidates samples to same organization from disparate folders.
   ([ADR 07](adr/07_audio_file_preservation.md)).
+- [ ] **CLAP embedding optimization**: Improve batching logic to improve the big model inference.
+  Leverage GPU for the classifier head inference even though they are not the bottleneck.
 
 ### 3. Verify core loops on a clean Mac
 

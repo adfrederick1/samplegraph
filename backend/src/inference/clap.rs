@@ -9,9 +9,8 @@ pub struct ClapSession {
 }
 
 impl ClapSession {
-    pub fn load(path: impl AsRef<Path>) -> AppResult<Self> {
-        let mut builder = Session::builder(&crate::inference::ort_environment())
-            .map_err(|e| AppError(e.to_string()))?;
+    pub fn load(path: impl AsRef<Path>, threads: Option<usize>) -> AppResult<Self> {
+        let mut builder = crate::inference::session_builder(threads)?;
         let session = builder
             .commit_from_file(path.as_ref())
             .map_err(|e| AppError(e.to_string()))?;

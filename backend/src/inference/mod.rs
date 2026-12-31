@@ -15,6 +15,7 @@ use crate::error::{AppError, AppResult};
 use std::collections::HashMap;
 use std::path::Path;
 use ort::environment::Environment;
+use ort::session::{builder::SessionBuilder, Session};
 use std::sync::{Mutex, OnceLock};
 
 static ORT_ENV: OnceLock<Environment> = OnceLock::new();
@@ -28,6 +29,17 @@ pub(crate) fn ort_environment() -> Environment {
                 .expect("onnx runtime environment")
         })
         .clone()
+}
+
+/// `threads` limits the CPU threads one session uses; `None` lets ONNX Runtime decide.
+pub(crate) fn session_builder(threads: Option<usize>) -> AppResult<SessionBuilder> {
+    let builder = Session::builder(&ort_environment()).map_err(|e| AppError(e.to_string()))?;
+    match threads {
+        Some(n) => builder
+            .with_intra_threads(n)
+            .map_err(|e| AppError(e.to_string())),
+        None => Ok(builder),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -60,9 +72,19 @@ pub fn engine() -> AppResult<std::sync::MutexGuard<'static, Option<InferenceEngi
 
 impl InferenceEngine {
     pub fn load(dir: &Path) -> AppResult<Self> {
+        Self::load_with_threads(dir, None)
+    }
+
+    /// One engine per worker, each limited to a single thread, is about twice as fast for
+    /// bulk imports as one engine using every core.
+    pub fn load_single_threaded(dir: &Path) -> AppResult<Self> {
+        Self::load_with_threads(dir, Some(1))
+    }
+
+    fn load_with_threads(dir: &Path, threads: Option<usize>) -> AppResult<Self> {
         let preprocess = PreprocessConfig::load_from_dir(dir)?;
-        let clap = ClapSession::load(dir.join("clap_audio.onnx"))?;
-        let classifiers = load_all_classifiers(dir)?;
+        let clap = ClapSession::load(dir.join("clap_audio.onnx"), threads)?;
+        let classifiers = load_all_classifiers(dir, threads)?;
         Ok(Self {
             preprocess,
             clap,

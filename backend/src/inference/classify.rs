@@ -65,7 +65,10 @@ fn sigmoid(x: f32) -> f32 {
     1.0 / (1.0 + (-x).exp())
 }
 
-pub fn load_all_classifiers(dir: &Path) -> AppResult<HashMap<String, ClassifierSession>> {
+pub fn load_all_classifiers(
+    dir: &Path,
+    threads: Option<usize>,
+) -> AppResult<HashMap<String, ClassifierSession>> {
     let mut map = HashMap::new();
     for entry in std::fs::read_dir(dir).map_err(|e| AppError(e.to_string()))? {
         let entry = entry.map_err(|e| AppError(e.to_string()))?;
@@ -82,8 +85,7 @@ pub fn load_all_classifiers(dir: &Path) -> AppResult<HashMap<String, ClassifierS
                     .map_err(|e| AppError(format!("{}: {e}", labels_path.display())))?,
             )
             .map_err(|e| AppError(e.to_string()))?;
-            let mut builder = Session::builder(&crate::inference::ort_environment())
-                .map_err(|e| AppError(e.to_string()))?;
+            let mut builder = crate::inference::session_builder(threads)?;
             let session = builder
                 .commit_from_file(&path)
                 .map_err(|e| AppError(e.to_string()))?;

@@ -1,4 +1,7 @@
-.PHONY: dev dev-frontend dev-tauri build build-unsigned build-signed test test-ml test-frontend lint clean install-ml embed train evaluate test-ml gate-a gate-b gate-c gate-d smoke rust-test rust-clippy
+.PHONY: dev dev-frontend dev-tauri build build-unsigned build-signed test test-ml test-frontend lint clean install-ml embed train evaluate test-ml gate-a gate-b gate-c gate-d smoke rust-test rust-clippy reset-prod-data reset-dev-data
+
+# Release install data (shared by every SampleGraph.app copy on this Mac)
+SAMPLEGRAPH_APP_SUPPORT := $(HOME)/Library/Application Support/SampleGraph
 
 # Tauri desktop app (Rust state + Vite UI)
 dev: dev-tauri
@@ -117,6 +120,18 @@ test-frontend:
 lint:
 	cd ml && uv run ruff check . && uv run ruff format --check .
 	cd frontend && npm run lint
+
+# Wipe release app library DB and screenshots (quit SampleGraph first).
+# Every built .app uses this path, not the bundle you copied from.
+reset-prod-data:
+	@echo "Removing $(SAMPLEGRAPH_APP_SUPPORT)"
+	rm -rf "$(SAMPLEGRAPH_APP_SUPPORT)"
+	@echo "Next launch shows first-run onboarding (empty library)."
+
+# Wipe repo-local dev database (make dev prefers data/samplegraph.db when present).
+reset-dev-data:
+	rm -f data/samplegraph.db data/samplegraph.db-wal data/samplegraph.db-shm
+	@echo "Removed repo data/samplegraph.db"
 
 # Remove build artifacts
 clean:

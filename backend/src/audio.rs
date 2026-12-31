@@ -218,7 +218,7 @@ pub fn decode_file(path: &Path) -> AppResult<DecodedPcm> {
     }
 }
 
-fn mono_samples(pcm: &DecodedPcm) -> Vec<f32> {
+pub(crate) fn mono_samples(pcm: &DecodedPcm) -> Vec<f32> {
     let ch = pcm.channels.max(1) as usize;
     let frames = pcm.interleaved.len() / ch;
     let mut mono = Vec::with_capacity(frames);

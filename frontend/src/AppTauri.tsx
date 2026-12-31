@@ -8,6 +8,7 @@ import { ForceGraphView } from "./components/ForceGraphView";
 import { GraphErrorBoundary } from "./components/GraphErrorBoundary";
 import { GraphLoadingOverlay } from "./components/GraphLoadingOverlay";
 import { ImportDialog } from "./components/ImportDialog";
+import { WelcomeFlow } from "./components/WelcomeFlow";
 import { SampleDetailPanel } from "./components/SampleDetailPanel";
 import { ProfilerHud } from "./components/ProfilerHud";
 import { createCommandQueue } from "./lib/commandQueue";
@@ -25,6 +26,7 @@ import {
   spaceToggleAction,
 } from "./lib/keyboardShortcuts";
 import { buildClearFiltersPatch } from "./lib/graphFilters";
+import { isFilterEmpty, isLibraryEmpty } from "./lib/emptyLibrary";
 import { shouldShowGraphLoadingOverlay } from "./lib/graphLoadingState";
 import { togglePerfEnabled } from "./lib/perf";
 import type {
@@ -102,9 +104,14 @@ export default function AppTauri() {
   const waveformInflightRef = useRef(new Set<number>());
   const similarCacheRef = useRef(new Map<number, SimilarNeighbor[]>());
   const similarInflightRef = useRef(new Set<number>());
-  const [cachedSimilar, setCachedSimilar] = useState<SimilarNeighbor[]>([]);
+  const [cachedSimilar, setCachedSimilar] = useState<SimilarNeighbor[] | null>(null);
   const [ingestPaths, setIngestPaths] = useState<string[] | null>(null);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [showWelcome, setShowWelcome] = useState(false);
+  const [librarySampleCount, setLibrarySampleCount] = useState(0);
+  const [welcomeIngestGeneration, setWelcomeIngestGeneration] = useState(0);
+  const showWelcomeRef = useRef(false);
+  showWelcomeRef.current = showWelcome;
 
   const [redrawCounter, setRedrawCounter] = useState(0);
   const suppressClickRef = useRef(false);
@@ -196,6 +203,8 @@ export default function AppTauri() {
     ) {
       graphReadyRef.current = false;
       setGraphReady(false);
+      // Neighbors may have changed, e.g. after an import.
+      similarCacheRef.current.clear();
     }
     appliedGenerationRef.current = s.graphGeneration;
     setSnapshot(s);
@@ -255,7 +264,7 @@ export default function AppTauri() {
     flushSync(() => {
       if (node) setPanelNodeOverride(node);
       setWaveformPeaks([]);
-      setCachedSimilar([]);
+      setCachedSimilar(null);
       setPlaybackProgress(0);
       setPlayError(null);
     });
@@ -335,7 +344,10 @@ export default function AppTauri() {
           similarInflightRef.current.delete(id);
           lruInsert(sCache, id, neighbors);
         })
-        .catch(() => { similarInflightRef.current.delete(id); });
+        .catch((e) => {
+          similarInflightRef.current.delete(id);
+          console.error("[SG] get_similar failed:", e);
+        });
     }
   }, [lruInsert, lruTouch]);
 
@@ -364,7 +376,7 @@ export default function AppTauri() {
   // Similar neighbors: same poll pattern.
   useEffect(() => {
     if (selectedId == null) {
-      setCachedSimilar([]);
+      setCachedSimilar(null);
       return;
     }
     prefetchForNode(selectedId);
@@ -434,11 +446,21 @@ export default function AppTauri() {
     [playNodeById, flyCameraToNode],
   );
 
+  const refreshLibrarySampleCount = useCallback(async () => {
+    const st = await bridge.getAppStatus();
+    setLibrarySampleCount(st.sampleCount);
+    return st;
+  }, []);
+
   // --- Initial load ---
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
+        const status = await bridge.getAppStatus();
+        if (cancelled) return;
+        setLibrarySampleCount(status.sampleCount);
+        setShowWelcome(status.isFirstRun);
         const presetList = await bridge.getPresets();
         if (!cancelled) setPresets(presetList);
         const def = presetList.find((p) => p.is_default);
@@ -456,6 +478,25 @@ export default function AppTauri() {
     })();
     return () => { cancelled = true; };
   }, [applySnapshot]);
+
+  const selectRandomSample = useCallback(() => {
+    const snap = snapshot;
+    if (!snap || snap.nodes.length === 0) return;
+    const idx = Math.floor(Math.random() * snap.nodes.length);
+    const node = snap.nodes[idx]!;
+    setSelectedId(node.id);
+    setMultiSelectedIds([node.id]);
+    setHovered(null);
+    setPanelNodeOverride(null);
+  }, [snapshot]);
+
+  const handleEmptySpliceImport = useCallback(async () => {
+    const info = await bridge.discoverSpliceDb();
+    if (!info) return;
+    const result = await bridge.importSpliceCatalog(info.path);
+    applySnapshot(result.snapshot);
+    await refreshLibrarySampleCount();
+  }, [applySnapshot, refreshLibrarySampleCount]);
 
   // --- Keyboard shortcuts ---
   const clearSelection = useCallback(() => {
@@ -691,7 +732,7 @@ export default function AppTauri() {
       flushSync(() => {
         setPanelNodeOverride(node);
         setWaveformPeaks([]);
-        setCachedSimilar([]);
+        setCachedSimilar(null);
         setPlaybackProgress(0);
         setPlayError(null);
       });
@@ -781,7 +822,10 @@ export default function AppTauri() {
     ? panelNodeOverride ?? hovered ?? selectedNode
     : null;
 
-  const hasVisibleNodes = snapshot ? snapshot.nodes.length > 0 : false;
+  const visibleNodeCount = snapshot ? snapshot.nodes.length : 0;
+  const hasVisibleNodes = visibleNodeCount > 0;
+  const libraryEmpty = isLibraryEmpty(librarySampleCount);
+  const filterEmpty = snapshot ? isFilterEmpty(visibleNodeCount, librarySampleCount) : false;
 
   const graphLoadingOverlayActive =
     loading || shouldShowGraphLoadingOverlay(rebuilding, hasVisibleNodes, graphReady);
@@ -794,7 +838,14 @@ export default function AppTauri() {
       {dataReady ? (
         <>
           <div className={`graph-shell${isDraggingOver ? " graph-shell-dragover" : ""}`}>
-            {hasVisibleNodes ? (
+            {libraryEmpty ? (
+              <div className="graph-empty-library">
+                <p>Your library is empty. Drag audio files or folders here to get started.</p>
+                <button type="button" onClick={() => void handleEmptySpliceImport()}>
+                  Import Splice library
+                </button>
+              </div>
+            ) : hasVisibleNodes ? (
               <GraphErrorBoundary onError={handleGraphError}>
                 <ForceGraphView
                   key={`${snapshot.layoutMode}-${snapshot.graphGeneration}-${redrawCounter}`}
@@ -820,7 +871,7 @@ export default function AppTauri() {
                   navArrow={navArrow}
                 />
               </GraphErrorBoundary>
-            ) : (
+            ) : filterEmpty ? (
               <div className="graph-empty-filters">
                 <p>No samples match current filters</p>
                 <button
@@ -830,7 +881,7 @@ export default function AppTauri() {
                   Clear filters
                 </button>
               </div>
-            )}
+            ) : null}
           </div>
           <ControlPanel
             colorBy={snapshot.colorBy}
@@ -890,14 +941,31 @@ export default function AppTauri() {
                 setIngestPaths(null);
                 if (snap) {
                   applySnapshot(snap);
+                  void refreshLibrarySampleCount();
+                  if (showWelcomeRef.current) {
+                    setWelcomeIngestGeneration((g) => g + 1);
+                  }
                 }
               }}
+            />
+          ) : null}
+          {showWelcome ? (
+            <WelcomeFlow
+              librarySampleCount={librarySampleCount}
+              ingestGeneration={welcomeIngestGeneration}
+              onLibrarySampleCount={setLibrarySampleCount}
+              onSnapshot={applySnapshot}
+              onComplete={() => {
+                setShowWelcome(false);
+                void refreshLibrarySampleCount();
+              }}
+              onSelectRandomSample={selectRandomSample}
             />
           ) : null}
         </>
       ) : null}
       <GraphLoadingOverlay active={graphLoadingOverlayActive} />
-      <ProfilerHud />
+      {import.meta.env.DEV ? <ProfilerHud /> : null}
     </>
   );
 }

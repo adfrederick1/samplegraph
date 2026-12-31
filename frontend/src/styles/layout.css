@@ -449,7 +449,30 @@
 
 .import-dialog {
   width: min(420px, 92vw);
+  max-height: min(80vh, 520px);
+  overflow-y: auto;
   padding: 20px 22px;
+}
+
+.import-errors {
+  margin-top: 12px;
+  text-align: left;
+}
+
+.import-errors-title {
+  margin: 0 0 8px;
+  color: var(--sg-error-soft);
+  font-size: var(--sg-font-size-sm);
+}
+
+.import-errors-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  max-height: 10rem;
+  overflow-y: auto;
+  font-size: var(--sg-font-size-sm);
+  color: var(--sg-text-muted);
+  word-break: break-word;
 }
 
 .import-dialog-title {

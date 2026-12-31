@@ -131,6 +131,39 @@ pub fn invoke(app: &mut AppState, cmd: &str, args: Value) -> Result<Value, Strin
         "get_playback_pos" => {
             serde_json::to_value(crate::audio::playback_position()).map_err(|e| e.to_string())?
         }
+        "get_app_status" => serde_json::to_value(crate::models::AppStatus {
+            sample_count: map_app(app.db.count_samples())?,
+            is_first_run: map_app(crate::splice::is_first_run(&app.db))?,
+        })
+        .map_err(|e| e.to_string())?,
+        "discover_splice_db" => {
+            serde_json::to_value(map_app(crate::splice::discover_splice_sounds_db())?)
+                .map_err(|e| e.to_string())?
+        }
+        "import_splice_catalog" => {
+            let path = args
+                .get("path")
+                .and_then(|v| v.as_str())
+                .ok_or("path required")?;
+            let output = map_app(crate::splice::import_splice_catalog(
+                std::path::Path::new(path),
+                Some(app.ingest_progress.clone()),
+            ))?;
+            app.invalidate_graph();
+            serde_json::to_value(crate::models::IngestResult {
+                added_count: output.added_count,
+                errors: output.errors,
+                snapshot: map_app(rebuild(app))?,
+            })
+            .map_err(|e| e.to_string())?
+        }
+        "mark_onboarding_complete" => {
+            map_app(
+                app.db
+                    .set_app_metadata(crate::splice::ONBOARDING_COMPLETE_KEY, "1"),
+            )?;
+            Value::Null
+        }
         other => return Err(format!("unknown command: {other}")),
     };
     Ok(result)
