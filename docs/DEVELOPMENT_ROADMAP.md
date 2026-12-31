@@ -51,7 +51,7 @@ presets). As sounds are ingested, we will compute embeddings and PCA for sonic s
 - [ ] **Full Audio Cache**: To protect against vendor lock-in, save audio files
   in database. Consolidates samples to same organization from disparate folders.
   ([ADR 07](adr/07_audio_file_preservation.md)).
-- [ ] **CLAP embedding optimization**: Improve batching logic to improve the big model inference.
+- [x] **CLAP embedding optimization**: Improve batching logic to improve the big model inference.
   Leverage GPU for the classifier head inference even though they are not the bottleneck.
 
 ### 3. Verify core loops on a clean Mac

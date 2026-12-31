@@ -25,8 +25,11 @@ Developers still use [SETUP.md](SETUP.md) and [RUNNING.md](RUNNING.md).
 
 | Command | Output |
 |---------|--------|
-| `make build` / `make build-unsigned` | Release `.app` and `.dmg` under `backend/target/release/bundle/` (unsigned). |
-| `make build-signed` | Same, with codesign + notarization (requires `.env`). |
+| `make build` / `make build-unsigned` | Release `.app` and `.dmg` under `backend/target/release/bundle/` (unsigned). Cleans leftover DMG mounts first. If only DMG packaging fails, retries that step from the existing `.app`. |
+| `make build-signed` | Same, with codesign + notarization (requires `.env`). Removes the previous `.app` and `.dmg` first. A DMG retry does not notarize again. |
+| `make cleanup-dmg` | Detach leftover SampleGraph temporary DMG images from this repo. |
+| `make clean-bundle` | `cleanup-dmg`, then remove the previous release `.app` and `.dmg`. |
+| `make clean` | Frontend, ML, Python, and release-bundle cleanups. |
 
 Unsigned builds open on other Macs via right-click → Open; signed builds pass
 Gatekeeper without that step.

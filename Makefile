@@ -1,4 +1,4 @@
-.PHONY: dev dev-frontend dev-tauri build build-unsigned build-signed test test-ml test-frontend lint clean install-ml embed train evaluate test-ml gate-a gate-b gate-c gate-d smoke rust-test rust-clippy reset-prod-data reset-dev-data
+.PHONY: dev dev-frontend dev-tauri build build-unsigned build-signed cleanup-dmg clean-frontend clean-ml clean-python clean-bundle clean test test-ml test-frontend test-scripts lint install-ml embed train evaluate test-ml gate-a gate-b gate-c gate-d smoke rust-test rust-clippy reset-prod-data reset-dev-data
 
 # Release install data (shared by every SampleGraph.app copy on this Mac)
 SAMPLEGRAPH_APP_SUPPORT := $(HOME)/Library/Application Support/SampleGraph
@@ -53,15 +53,35 @@ build: build-unsigned
 build-unsigned:
 	npm install
 	cd frontend && npm install
-	npm run build:tauri
+	python3 scripts/macos_dmg.py tauri-build
+
+# Detach leftover SampleGraph DMG images from a failed packaging run.
+cleanup-dmg:
+	python3 scripts/macos_dmg.py cleanup
+
+# Previous release bundle: leftover mounts, SampleGraph.app, and .dmg files.
+clean-bundle: cleanup-dmg
+	rm -rf backend/target/release/bundle/macos/SampleGraph.app
+	rm -f backend/target/release/bundle/dmg/*.dmg
+
+clean-frontend:
+	rm -rf frontend/dist frontend/dist-electron frontend/node_modules/.vite
+
+clean-ml:
+	rm -rf ml/build ml/*.egg-info
+
+clean-python:
+	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 
 # Signed + notarized release (Developer ID). Set vars in .env (see .env.example).
+# Clears the previous bundle first so a failed run cannot leave an old .dmg in place.
 build-signed:
 	@test -f .env || (echo "Create .env from .env.example with Apple signing vars" && exit 1)
+	$(MAKE) clean-bundle
 	bash -lc 'set -a && source .env && set +a && $(MAKE) build-unsigned'
 
 # Run all tests
-test: test-ml-pkg test-frontend rust-test
+test: test-ml-pkg test-frontend rust-test test-scripts
 
 # Headless UI check (requires Tauri dev stack)
 validate-ui:
@@ -116,6 +136,10 @@ test-ml:
 test-frontend:
 	cd frontend && npm test
 
+# DMG cleanup and packaging helpers
+test-scripts:
+	cd ml && uv run pytest ../scripts/tests -v
+
 # Lint all code
 lint:
 	cd ml && uv run ruff check . && uv run ruff format --check .
@@ -134,7 +158,4 @@ reset-dev-data:
 	@echo "Removed repo data/samplegraph.db"
 
 # Remove build artifacts
-clean:
-	rm -rf frontend/dist frontend/dist-electron frontend/node_modules/.vite
-	rm -rf ml/build ml/*.egg-info
-	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
+clean: clean-frontend clean-ml clean-python clean-bundle
