@@ -43,6 +43,11 @@ pub struct SnapshotNode {
     pub tags: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canonical_tags: Option<Vec<String>>,
+    /// Classifier's best-guess genre tag id regardless of confidence threshold
+    /// (see ADR 20). Only used as a last-resort color/edge fallback; never a
+    /// filterable tag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub genre_guess: Option<String>,
     pub path: String,
     pub color: String,
     pub x: f64,
@@ -180,6 +185,9 @@ pub struct SampleRow {
     pub sample_type: String,
     pub pack_name: Option<String>,
     pub pack_genre: Option<String>,
+    /// Classifier's best-guess genre tag id regardless of confidence threshold
+    /// (see ADR 20). Only a fallback input for color/edge grouping.
+    pub genre_guess: Option<String>,
     pub tags: Vec<String>,
 }
 

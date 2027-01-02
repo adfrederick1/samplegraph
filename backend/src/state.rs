@@ -59,6 +59,9 @@ impl AppState {
     pub fn new() -> AppResult<Self> {
         let path = db_path();
         let db = Database::open(&path)?;
+        if let Err(e) = crate::splice::backfill_key_quality_from_splice(&db) {
+            log::warn!("Splice key-quality backfill skipped: {}", e.0);
+        }
         if db.count_samples()? == 0 {
             log::info!("SampleGraph database is empty; run ML/ingest tooling to populate data");
         } else if let Ok(fp) = std::env::var("SAMPLEGRAPH_SPLICE_FINGERPRINT") {

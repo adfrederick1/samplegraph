@@ -9,6 +9,9 @@ export interface GraphNode {
   pack: string;
   tags: string[];
   canonicalTags?: string[];
+  /** Classifier's best-guess genre tag id regardless of confidence threshold
+   *  (see ADR 20). Only a fallback for color/edge grouping. */
+  genreGuess?: string;
   path: string;
   color?: string;
   x?: number;

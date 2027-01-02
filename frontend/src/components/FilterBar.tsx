@@ -8,7 +8,16 @@ import {
 import { CollapsibleSection } from "./CollapsibleSection";
 import { HierarchicalFilter } from "./HierarchicalFilter";
 import { toggleInArray } from "../lib/collections";
-import { formatKeyFilterLabel, nodeKeyFilterId } from "../lib/keyDisplay";
+import {
+  allKeyFilterSelectionIds,
+  buildKeyFilterTree,
+  formatKeyFilterLabel,
+  isKeyFilterChecked,
+  isKeyFilterIndeterminate,
+  keyFilterChildrenMap,
+  nodeKeyFilterId,
+  toggleKeyFilterSelection,
+} from "../lib/keyDisplay";
 import { BPM_MAX, BPM_MIN } from "../lib/constants";
 import { buildClearFiltersPatch } from "../lib/graphFilters";
 import {
@@ -85,6 +94,9 @@ export function FilterBar({
     return [...s].sort();
   }, [data, availableKeysProp]);
 
+  const keyTree = useMemo(() => buildKeyFilterTree(allKeys), [allKeys]);
+  const keyChildrenMap = useMemo(() => keyFilterChildrenMap(keyTree), [keyTree]);
+
   const allTypes = useMemo(() => {
     if (availableTypesProp && availableTypesProp.length > 0) return availableTypesProp;
     const s = new Set(data.nodes.map((n) => n.type).filter(Boolean));
@@ -157,7 +169,7 @@ export function FilterBar({
               type="button"
               onClick={() => {
                 onChange({
-                  keys: [...allKeys],
+                  keys: allKeyFilterSelectionIds(keyTree),
                   types: [...allTypes],
                 });
               }}
@@ -187,16 +199,57 @@ export function FilterBar({
               onToggle={() => setKeysOpen((v) => !v)}
             >
               <ul className="hierarchy-tree">
-                {allKeys.map((k) => (
-                  <li key={k}>
+                {keyTree.map((group) => (
+                  <li key={group.pitch}>
                     <label className="hierarchy-row">
                       <input
                         type="checkbox"
-                        checked={filters.keys.includes(k)}
-                        onChange={() => onChange({ keys: toggleInArray(filters.keys, k) })}
+                        ref={(el) => {
+                          if (el) {
+                            el.indeterminate = isKeyFilterIndeterminate(
+                              group.pitch,
+                              filters.keys,
+                              keyChildrenMap,
+                            );
+                          }
+                        }}
+                        checked={filters.keys.includes(group.pitch)}
+                        onChange={() =>
+                          onChange({
+                            keys: toggleKeyFilterSelection(
+                              filters.keys,
+                              group.pitch,
+                              keyChildrenMap,
+                            ),
+                          })
+                        }
                       />
-                      {formatKeyFilterLabel(k)}
+                      {formatKeyFilterLabel(group.pitch)}
                     </label>
+                    {group.children.length > 0 ? (
+                      <ul className="hierarchy-tree" style={{ paddingLeft: 12 }}>
+                        {group.children.map((child) => (
+                          <li key={child}>
+                            <label className="hierarchy-row">
+                              <input
+                                type="checkbox"
+                                checked={isKeyFilterChecked(child, filters.keys)}
+                                onChange={() =>
+                                  onChange({
+                                    keys: toggleKeyFilterSelection(
+                                      filters.keys,
+                                      child,
+                                      keyChildrenMap,
+                                    ),
+                                  })
+                                }
+                              />
+                              {formatKeyFilterLabel(child)}
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                   </li>
                 ))}
               </ul>

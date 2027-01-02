@@ -148,11 +148,7 @@ mod tests {
     #[test]
     fn project_sample_hand_computed() {
         let transform = PcaTransform {
-            components: vec![
-                vec![1.0, 0.0],
-                vec![0.0, 1.0],
-                vec![1.0, 1.0],
-            ],
+            components: vec![vec![1.0, 0.0], vec![0.0, 1.0], vec![1.0, 1.0]],
             mean: vec![0.0, 0.0],
             sample_count_at_fit: 10,
             scene_scale: 2.0,

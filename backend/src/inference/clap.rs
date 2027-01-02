@@ -23,9 +23,8 @@ impl ClapSession {
         let shape = features.data.shape();
         let flat: Vec<f32> = features.data.iter().copied().collect();
         use ort::value::Tensor;
-        let input_features =
-            Tensor::from_array(([shape[0], shape[1], shape[2], shape[3]], flat))
-                .map_err(|e| AppError(e.to_string()))?;
+        let input_features = Tensor::from_array(([shape[0], shape[1], shape[2], shape[3]], flat))
+            .map_err(|e| AppError(e.to_string()))?;
         let is_longer = Tensor::from_array(([1, 1], vec![features.is_longer]))
             .map_err(|e| AppError(e.to_string()))?;
 

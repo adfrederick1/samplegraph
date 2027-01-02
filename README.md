@@ -54,5 +54,6 @@ See [docs/SETUP.md](docs/SETUP.md) for environment setup and
 
 - [Architecture](docs/ARCHITECTURE.md) -- system design and data flow
 - [Development Roadmap](docs/DEVELOPMENT_ROADMAP.md) -- phased build plan
+- [Road to Release](docs/release-steps/ROAD_TO_RELEASE.md) -- beta, launch, and company admin checklist
 - [Integrations](docs/INTEGRATIONS.md) -- external tools, MCPs, and libraries
 - [ADR Library](docs/adr/00_adr_library.md) -- architecture decision log

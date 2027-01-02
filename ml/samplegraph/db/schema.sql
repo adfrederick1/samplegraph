@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS samples (
     sample_type TEXT NOT NULL DEFAULT 'unknown',
     pack_name TEXT,
     pack_genre TEXT,
+    genre_guess TEXT,
     provider_name TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

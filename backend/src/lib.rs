@@ -7,8 +7,8 @@ pub mod dev_api;
 mod error;
 mod filter;
 mod graph_build;
-mod ingest;
 pub mod inference;
+mod ingest;
 mod key_parser;
 mod layout;
 mod models;
@@ -135,6 +135,7 @@ pub fn run() {
             commands::get_playback_pos,
             commands::undo_edit,
             commands::save_screenshot,
+            commands::expand_audio_paths,
             commands::ingest_samples,
             commands::ingest_progress,
             commands::get_app_status,

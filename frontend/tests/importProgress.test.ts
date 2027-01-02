@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  audioPathsForIngest,
+  dropCandidatePaths,
   filterAudioPaths,
   targetProgressPercent,
 } from "../src/lib/importProgress";
@@ -23,8 +23,13 @@ describe("importProgress", () => {
       "/User/Sounds/kick.wav",
       "/fresh/import.flac",
     ];
-    expect(audioPathsForIngest(outbound, dropped)).toEqual(["/fresh/import.flac"]);
-    expect(audioPathsForIngest(outbound, ["/User/Sounds/snare.WAV"])).toEqual([]);
+    expect(dropCandidatePaths(outbound, dropped)).toEqual(["/fresh/import.flac"]);
+    expect(dropCandidatePaths(outbound, ["/User/Sounds/snare.WAV"])).toEqual([]);
+  });
+
+  it("keeps directory paths for backend expansion", () => {
+    const dropped = ["/Music/Pack", "/Music/kick.wav", "/Music/.DS_Store"];
+    expect(dropCandidatePaths(null, dropped)).toEqual(["/Music/Pack", "/Music/kick.wav"]);
   });
 
   it("interpolates embedding stage progress", () => {

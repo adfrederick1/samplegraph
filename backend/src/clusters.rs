@@ -83,8 +83,7 @@ pub fn compute_cluster_labels(
                     *genre_counts.entry(n.genre.clone()).or_default() += 1;
                 }
                 if !n.key.is_empty() {
-                    let quality = n.key_quality.as_deref()
-                        .or(Some("major"));
+                    let quality = n.key_quality.as_deref().filter(|q| !q.is_empty());
                     let label = crate::key_parser::format_key_label(&n.key, quality);
                     *key_label_counts.entry(label).or_default() += 1;
                 }

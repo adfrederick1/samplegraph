@@ -20,3 +20,5 @@
 | 16 | [16_staged_progress_ux.md](16_staged_progress_ux.md) | Staged import progress bar with benchmark-calibrated stage weights |
 | 17 | [17_onnx_bundle_in_app_resources.md](17_onnx_bundle_in_app_resources.md) | Ship ONNX weights inside Tauri app Resources for release inference |
 | 18 | [18_first_run_onboarding_flow.md](18_first_run_onboarding_flow.md) | First-run WelcomeFlow, Rust Splice discovery, and empty-library UX |
+| 19 | [19_key_quality_and_pitch_filter_hierarchy.md](19_key_quality_and_pitch_filter_hierarchy.md) | Unspecified pitch stays pitch-only; Major/Minor nest under pitch for filters |
+| 20 | [20_genre_best_guess_fallback.md](20_genre_best_guess_fallback.md) | Genre classifier best-guess (below threshold) as last-resort color/edge fallback |

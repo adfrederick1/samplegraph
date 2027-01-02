@@ -75,10 +75,15 @@ clean-python:
 
 # Signed + notarized release (Developer ID). Set vars in .env (see .env.example).
 # Clears the previous bundle first so a failed run cannot leave an old .dmg in place.
+# Version: release/beta_version.txt (patch) is applied before the build and bumped
+# after success so each DMG is SampleGraph_<version>_<arch>.dmg for beta tracking.
 build-signed:
 	@test -f .env || (echo "Create .env from .env.example with Apple signing vars" && exit 1)
 	$(MAKE) clean-bundle
-	bash -lc 'set -a && source .env && set +a && $(MAKE) build-unsigned'
+	python3 scripts/release_version.py apply
+	@bash -lc 'set -a && source .env && set +a && $(MAKE) build-unsigned' \
+		&& python3 scripts/release_version.py bump \
+		|| (echo "Build failed; release/beta_version.txt unchanged" >&2; exit 1)
 
 # Run all tests
 test: test-ml-pkg test-frontend rust-test test-scripts

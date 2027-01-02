@@ -117,12 +117,17 @@ fn node_search_haystack(node: &SnapshotNode) -> String {
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("");
-    [node.name.as_str(), path_name, node.pack.as_str(), node.genre.as_str()]
-        .into_iter()
-        .chain(node.tags.iter().map(String::as_str))
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
+    [
+        node.name.as_str(),
+        path_name,
+        node.pack.as_str(),
+        node.genre.as_str(),
+    ]
+    .into_iter()
+    .chain(node.tags.iter().map(String::as_str))
+    .collect::<Vec<_>>()
+    .join(" ")
+    .to_lowercase()
 }
 
 fn hierarchy_mode_for(modes: &HashMap<String, String>, dimension: &str) -> String {
@@ -142,7 +147,10 @@ fn passes_hierarchy_filter(
     let mut by_dimension: HashMap<String, Vec<String>> = HashMap::new();
     for id in selected_ids {
         if let Some(dim) = id_to_dimension.get(id) {
-            by_dimension.entry(dim.clone()).or_default().push(id.clone());
+            by_dimension
+                .entry(dim.clone())
+                .or_default()
+                .push(id.clone());
         }
     }
     if by_dimension.is_empty() {
@@ -155,7 +163,8 @@ fn passes_hierarchy_filter(
         match mode.as_str() {
             "all" => {
                 for id in dim_selected {
-                    let expanded = expand_hierarchy_selection(std::slice::from_ref(id), children_map);
+                    let expanded =
+                        expand_hierarchy_selection(std::slice::from_ref(id), children_map);
                     if !canonical.iter().any(|t| expanded.contains(t)) {
                         return false;
                     }
@@ -212,9 +221,7 @@ fn expand_hierarchy_selection(
     out
 }
 
-pub fn children_map_from_hierarchy(
-    nodes: &[HierarchyNodeRecord],
-) -> HashMap<String, Vec<String>> {
+pub fn children_map_from_hierarchy(nodes: &[HierarchyNodeRecord]) -> HashMap<String, Vec<String>> {
     let mut map: HashMap<String, Vec<String>> = HashMap::new();
     for n in nodes {
         if let Some(ref pid) = n.parent_id {
@@ -222,6 +229,53 @@ pub fn children_map_from_hierarchy(
         }
     }
     map
+}
+
+pub fn hierarchy_lookup(hierarchy: &[HierarchyNodeRecord]) -> HashMap<&str, &HierarchyNodeRecord> {
+    hierarchy.iter().map(|n| (n.id.as_str(), n)).collect()
+}
+
+fn hierarchy_depth(id: &str, by_id: &HashMap<&str, &HierarchyNodeRecord>) -> usize {
+    let mut depth = 0usize;
+    let mut cur = id;
+    let mut seen = HashSet::new();
+    while let Some(node) = by_id.get(cur) {
+        if !seen.insert(node.id.as_str()) {
+            break;
+        }
+        if node.parent_id.is_none() {
+            return depth;
+        }
+        depth += 1;
+        cur = node.parent_id.as_deref().unwrap_or("");
+        if cur.is_empty() {
+            break;
+        }
+    }
+    depth
+}
+
+/// Most specific (deepest) hierarchy node's label for a dimension among canonical tag ids.
+pub fn deepest_label_for_dimension(
+    tag_ids: &[String],
+    dimension: &str,
+    by_id: &HashMap<&str, &HierarchyNodeRecord>,
+) -> Option<String> {
+    let mut best: Option<(usize, String)> = None;
+    for tid in tag_ids {
+        let Some(node) = by_id.get(tid.as_str()) else {
+            continue;
+        };
+        if node.dimension != dimension {
+            continue;
+        }
+        let depth = hierarchy_depth(tid, by_id);
+        match &best {
+            Some((d, _)) if *d >= depth => {}
+            _ => best = Some((depth, node.label.clone())),
+        }
+    }
+    best.map(|(_, label)| label)
 }
 
 #[cfg(test)]
@@ -241,6 +295,7 @@ mod tests {
             sample_type: sample_type.to_string(),
             pack_name: None,
             pack_genre: None,
+            genre_guess: None,
             tags: vec![],
         }
     }
@@ -257,6 +312,7 @@ mod tests {
             pack: pack.to_string(),
             tags: vec![],
             canonical_tags: None,
+            genre_guess: None,
             path: format!("/path/{name}.wav"),
             color: String::new(),
             x: 0.0,
@@ -385,6 +441,76 @@ mod tests {
             &filters,
             &HashMap::new(),
             &hierarchy,
+        );
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].id, 2);
+    }
+
+    fn keyed_sample(id: i64, pitch: &str, quality: Option<&str>) -> SampleRow {
+        let mut s = sample_row(id, "loop");
+        s.audio_key = Some(pitch.into());
+        s.key_quality = quality.map(|q| q.to_string());
+        s
+    }
+
+    fn keyed_node(id: i64, pitch: &str) -> SnapshotNode {
+        let mut n = node(id, &format!("s{id}"), "p");
+        n.key = pitch.into();
+        n
+    }
+
+    #[test]
+    fn parent_pitch_filter_includes_all_qualities() {
+        let nodes = vec![
+            keyed_node(1, "b"),
+            keyed_node(2, "b"),
+            keyed_node(3, "b"),
+            keyed_node(4, "c"),
+        ];
+        let samples = vec![
+            keyed_sample(1, "b", None),
+            keyed_sample(2, "b", Some("major")),
+            keyed_sample(3, "b", Some("minor")),
+            keyed_sample(4, "c", Some("major")),
+        ];
+        let filters = GraphFilters {
+            keys: vec!["b".into()],
+            ..GraphFilters::default()
+        };
+        let (out, _) = filter_graph(
+            nodes,
+            vec![],
+            &samples,
+            &HashMap::new(),
+            &filters,
+            &HashMap::new(),
+            &[],
+        );
+        let mut ids: Vec<i64> = out.iter().map(|n| n.id).collect();
+        ids.sort();
+        assert_eq!(ids, vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn major_key_filter_excludes_minor_and_unspecified() {
+        let nodes = vec![keyed_node(1, "b"), keyed_node(2, "b"), keyed_node(3, "b")];
+        let samples = vec![
+            keyed_sample(1, "b", None),
+            keyed_sample(2, "b", Some("major")),
+            keyed_sample(3, "b", Some("minor")),
+        ];
+        let filters = GraphFilters {
+            keys: vec!["b|major".into()],
+            ..GraphFilters::default()
+        };
+        let (out, _) = filter_graph(
+            nodes,
+            vec![],
+            &samples,
+            &HashMap::new(),
+            &filters,
+            &HashMap::new(),
+            &[],
         );
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].id, 2);

@@ -1,5 +1,5 @@
 use crate::audio::decode_file;
-use crate::config::{default_model_id, db_path};
+use crate::config::{db_path, default_model_id};
 use crate::db::Database;
 use crate::error::{AppError, AppResult};
 use crate::inference::{self, project_sample, refit_pca, should_refit};
@@ -22,7 +22,10 @@ pub struct IngestOutput {
     pub errors: Vec<String>,
 }
 
-pub fn run_ingest(paths: Vec<String>, progress: Arc<Mutex<IngestProgress>>) -> AppResult<IngestOutput> {
+pub fn run_ingest(
+    paths: Vec<String>,
+    progress: Arc<Mutex<IngestProgress>>,
+) -> AppResult<IngestOutput> {
     let db = Database::open(&db_path())?;
     let model_id = default_model_id();
     db.ensure_model_registered(model_id, CLAP_MODEL_NAME, 512)?;
@@ -58,6 +61,7 @@ pub fn run_ingest(paths: Vec<String>, progress: Arc<Mutex<IngestProgress>>) -> A
         let duration_ms = (pcm.duration_secs() * 1000.0).round() as i64;
         let parsed_key = parse_key_from_filename(&filename);
         let audio_key = parsed_key.as_ref().map(|p| p.pitch.as_str());
+        let key_quality = parsed_key.as_ref().and_then(|p| p.quality.as_deref());
         let sample_type = if pcm.duration_secs() > 3.0 {
             "loop"
         } else {
@@ -68,6 +72,7 @@ pub fn run_ingest(paths: Vec<String>, progress: Arc<Mutex<IngestProgress>>) -> A
             &filename,
             sample_type,
             audio_key,
+            key_quality,
             None,
             Some(duration_ms),
         )?;
@@ -111,6 +116,7 @@ pub fn run_ingest(paths: Vec<String>, progress: Arc<Mutex<IngestProgress>>) -> A
             tag_ids.extend(tags.clone());
         }
         db.insert_inferred_tags(*sample_id, &tag_ids)?;
+        db.set_genre_guess(*sample_id, result.genre_best_guess.as_deref())?;
     }
 
     set_progress(&progress, |p| {
@@ -150,7 +156,10 @@ pub fn run_ingest(paths: Vec<String>, progress: Arc<Mutex<IngestProgress>>) -> A
     })
 }
 
-pub(crate) fn bootstrap_transform_from_embeddings(db: &Database, model_id: &str) -> AppResult<PcaTransform> {
+pub(crate) fn bootstrap_transform_from_embeddings(
+    db: &Database,
+    model_id: &str,
+) -> AppResult<PcaTransform> {
     let all = db.get_all_embedding_vectors(model_id)?;
     if all.len() < 3 {
         return Ok(PcaTransform {
@@ -189,6 +198,67 @@ pub fn mark_synced(db: &Database, splice_fingerprint: &str) -> AppResult<()> {
     db.set_app_metadata(FINGERPRINT_KEY, splice_fingerprint)
 }
 
+pub(crate) const SUPPORTED_AUDIO_EXTENSIONS: &[&str] =
+    &[".wav", ".mp3", ".flac", ".aiff", ".aif", ".ogg"];
+
+fn is_junk_name(path: &Path) -> bool {
+    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
+    name.eq_ignore_ascii_case(".ds_store") || name.starts_with("._")
+}
+
+fn is_audio_file(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    let lower = path.to_string_lossy().to_lowercase();
+    SUPPORTED_AUDIO_EXTENSIONS
+        .iter()
+        .any(|ext| lower.ends_with(ext))
+}
+
+fn walk_dir_for_audio(root: &Path, out: &mut std::collections::HashSet<String>) {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            let hidden = path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .is_some_and(|n| n.starts_with('.'));
+            if !hidden {
+                walk_dir_for_audio(&path, out);
+            }
+            continue;
+        }
+        if is_junk_name(&path) {
+            continue;
+        }
+        if is_audio_file(&path) {
+            out.insert(path.to_string_lossy().into_owned());
+        }
+    }
+}
+
+/// Expand dropped paths (files and/or directories) into a sorted, deduped list of audio file paths.
+pub(crate) fn collect_audio_files(paths: &[String]) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    for path_str in paths {
+        let path = PathBuf::from(path_str);
+        if path.is_dir() {
+            walk_dir_for_audio(&path, &mut seen);
+        } else if is_junk_name(&path) {
+            continue;
+        } else if is_audio_file(&path) {
+            seen.insert(path.to_string_lossy().into_owned());
+        }
+    }
+    let mut out: Vec<String> = seen.into_iter().collect();
+    out.sort();
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,29 +275,42 @@ mod tests {
     }
 
     fn collect_audio_paths_under(root: &Path) -> Vec<String> {
-        let mut out = Vec::new();
-        let mut stack = vec![root.to_path_buf()];
-        while let Some(dir) = stack.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    stack.push(path);
-                    continue;
-                }
-                let lower = path.to_string_lossy().to_lowercase();
-                if [".wav", ".mp3", ".flac", ".aiff", ".aif", ".ogg"]
-                    .iter()
-                    .any(|ext| lower.ends_with(ext))
-                {
-                    out.push(path.to_string_lossy().into_owned());
-                }
-            }
-        }
-        out.sort();
-        out
+        collect_audio_files(&[root.to_string_lossy().into_owned()])
+    }
+
+    #[test]
+    fn collect_audio_files_nested_dirs() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().join("pack");
+        std::fs::create_dir_all(root.join("nested")).unwrap();
+        std::fs::write(root.join("kick.wav"), b"x").unwrap();
+        std::fs::write(root.join("nested/snare.wav"), b"x").unwrap();
+        std::fs::write(root.join("readme.txt"), b"x").unwrap();
+        std::fs::create_dir_all(root.join(".hidden")).unwrap();
+        std::fs::write(root.join(".hidden/kick.wav"), b"x").unwrap();
+        std::fs::write(root.join(".DS_Store"), b"x").unwrap();
+        std::fs::write(root.join("._kick.wav"), b"x").unwrap();
+
+        let paths = collect_audio_files(&[root.to_string_lossy().into_owned()]);
+        assert_eq!(paths.len(), 2);
+        assert!(paths.iter().any(|p| p.ends_with("kick.wav")));
+        assert!(paths.iter().any(|p| p.ends_with("snare.wav")));
+    }
+
+    #[test]
+    fn collect_audio_files_file_and_dir() {
+        let dir = tempdir().unwrap();
+        let solo = dir.path().join("solo.flac");
+        std::fs::write(&solo, b"x").unwrap();
+        let folder = dir.path().join("folder");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("inside.mp3"), b"x").unwrap();
+
+        let paths = collect_audio_files(&[
+            solo.to_string_lossy().into_owned(),
+            folder.to_string_lossy().into_owned(),
+        ]);
+        assert_eq!(paths.len(), 2);
     }
 
     #[test]
@@ -262,7 +345,15 @@ mod tests {
         let dir = tempdir().unwrap();
         let db = Database::open(&dir.path().join("t.db")).unwrap();
         let id = db
-            .insert_sample("/tmp/a.wav", "a.wav", "one_shot", None, None, Some(100))
+            .insert_sample(
+                "/tmp/a.wav",
+                "a.wav",
+                "one_shot",
+                None,
+                None,
+                None,
+                Some(100),
+            )
             .unwrap();
         let row = db.get_sample_by_id(id).unwrap().unwrap();
         assert_eq!(row.filename.as_deref(), Some("a.wav"));

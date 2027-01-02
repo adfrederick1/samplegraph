@@ -20,41 +20,11 @@ populated graph from **Splice when available** or **drag-in when not**, and
 use core features (filter, color, force layout, playback, drag-to-DAW,
 presets). As sounds are ingested, we will compute embeddings and PCA for sonic similarity.
 
-### 1. Distribution binary (all runtime components)
+### 1. Distribution binary (all runtime components) [COMPLETE]
 
-- [x] **Release build artifact**: `make build` produces installable `.app` /
-  `.dmg` under `backend/target/release/bundle/`; consumer install in
-  [DISTRIBUTION.md](DISTRIBUTION.md).
-- [x] **ONNX models at runtime**: Release resolves bundled
-  `Contents/Resources/models/onnx/`; dev uses repo path; `SAMPLEGRAPH_ONNX_DIR`
-  override. See [ADR 15](adr/15_onnx_inference_pipeline.md),
-  [ADR 17](adr/17_onnx_bundle_in_app_resources.md).
-- [x] **Ship model weights**: CLAP ONNX + preprocess JSON + classifier
-  heads (~hundreds of MB). Bundled via Tauri `bundle.resources`.
-- [x] **Production shell settings**: Tauri devtools off in release (`make dev`
-  uses `--features devtools`); version id `com.samplegraph` in Tauri config.
-- [x] **Gatekeeper**: `make build-signed` + `.env.example` for Developer ID sign +
-  notarize; unsigned `make build` documented in [DISTRIBUTION.md](DISTRIBUTION.md).
-- [x] **Architecture**: ship **Apple Silicon** build for beta; universal
-  (Intel + ARM) and Windows are post-MVP unless explicitly prioritized.
+### 2. First-run library population (Splice or drag-in) [COMPLETE]
 
-### 2. First-run library population (Splice or drag-in)
-
-- [x] **Auto-detect Splice `sounds.db`**: Opt-in search via `discover_splice_db`
-  (macOS/Windows paths, env overrides). Rust port in `backend/src/splice.rs`.
-  See [ADR 03](adr/03_splice_db_direct_read.md), [ADR 18](adr/18_first_run_onboarding_flow.md).
-- [x] **Catalog import into `samplegraph.db`**: `import_splice_catalog` merges
-  metadata; fingerprint stored via `mark_synced`. Incremental re-import on
-  user action; launch-time auto-sync deferred.
-- [x] **No Splice path**: Empty-library UI plus drag/drop via existing ingest.
-- [x] **First-run UX**: `WelcomeFlow` (Splice opt-in, drag-in, tags, graph tour).
-- [ ] **Full Audio Cache**: To protect against vendor lock-in, save audio files
-  in database. Consolidates samples to same organization from disparate folders.
-  ([ADR 07](adr/07_audio_file_preservation.md)).
-- [x] **CLAP embedding optimization**: Improve batching logic to improve the big model inference.
-  Leverage GPU for the classifier head inference even though they are not the bottleneck.
-
-### 3. Verify core loops on a clean Mac
+### 3. Verify core loops on a clean Mac [OUT WITH BETA TESTERS]
 
 - [ ] **Splice user**: install Splice + samples → launch app → graph populates
   without manual DB copy.
@@ -86,30 +56,23 @@ presets). As sounds are ingested, we will compute embeddings and PCA for sonic s
 - Universal macOS binary.
 
 
-## Post-MVP: product and quality
-
-- **Classifier quality** ([Phase 8 notes in git]): genre head confusion,
-  instrument edge cases, whether to keep or reshape “character” / misc tags.
-- **Keyboard**: Cmd+G graph/list toggle if list view returns.
-- **Rendering scale**: `optimizeLinkRendering` / `optimizeNodeRendering` if
-  draw-call budget hurts large libraries before Qdrant.
-- **Rust-native BPM/key** for non-Splice samples without Splice metadata
-  (7.3-class gaps).
-- **Auto-tag accept/reject UI** for classifier suggestions.
-
-
 ## Planned developments (scale and situation)
 
 Work that is valuable but **not required for MVP/beta** at current library sizes.
 
-### Qdrant
+### Improve Classifiers
+- **Trigger**: None
+- **Actions**:
+  1. Aggregate sample packs
+  2. Construct labels from pack identity (i.e. dubstep samples/pop pack) and folder hierarchy
+  3. Enrich Splice training set
 
-- **Trigger**: Users with **50k+ samples** report slow nearest-neighbor
-  lookup or similarity UX on hover/selection.
-- **Action**: Move embedding ANN index from SQLite full-scan to Qdrant (or
-  in-process ANN), keep SQLite as source of truth for metadata and graph build;
-  update ingest to dual-write vectors. Revisit [INTEGRATIONS.md](INTEGRATIONS.md)
-  when triggered.
+### Smart Key and BPM Detection
+- **Trigger**: None
+- **Actions**:
+  1. Infer bpm from audio data
+  2. Infer key from audio data
+    2a. heuristic based rather than ML
 
 ### Synth Patch Auditioning
 
@@ -127,6 +90,15 @@ Work that is valuable but **not required for MVP/beta** at current library sizes
     - FX (Filters, Distortion, Compressor settings)
   7. Decompose latent synth representation to 3D cloud
   8. Ideate Drag-To-DAW feature (can you drag patches into synths?)
+
+### Qdrant
+
+- **Trigger**: Users with **50k+ samples** report slow nearest-neighbor
+  lookup or similarity UX on hover/selection.
+- **Action**: Move embedding ANN index from SQLite full-scan to Qdrant (or
+  in-process ANN), keep SQLite as source of truth for metadata and graph build;
+  update ingest to dual-write vectors. Revisit [INTEGRATIONS.md](INTEGRATIONS.md)
+  when triggered.
 
 ### Other deferrals
 

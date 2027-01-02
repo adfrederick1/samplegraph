@@ -63,7 +63,7 @@ impl AppState {
             .map(|(k, _)| k.clone())
             .collect();
 
-        let (mut nodes, mut links) = build_graph(&samples, &edge_types);
+        let (mut nodes, mut links) = build_graph(&samples, &edge_types, &canonical, &hierarchy);
 
         let samples_by_id: HashMap<i64, SampleRow> =
             samples.iter().map(|s| (s.id, s.clone())).collect();

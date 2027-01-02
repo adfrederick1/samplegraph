@@ -47,11 +47,7 @@ impl PreprocessConfig {
     pub fn waveform_to_features(&self, wave: &[f32]) -> AppResult<ClapFeatures> {
         let mel = self.log_mel_spectrogram(wave);
         let frames = mel.len();
-        let mels = if frames == 0 {
-            0
-        } else {
-            mel[0].len()
-        };
+        let mels = if frames == 0 { 0 } else { mel[0].len() };
         let mut data = vec![0.0f32; frames * mels];
         for (t, row) in mel.iter().enumerate() {
             for (f, v) in row.iter().enumerate() {
@@ -125,7 +121,10 @@ impl PreprocessConfig {
                 match (first, last) {
                     (Some(first), Some(last)) => (
                         first,
-                        filters[first..=last].iter().map(|row| row[mel] as f32).collect(),
+                        filters[first..=last]
+                            .iter()
+                            .map(|row| row[mel] as f32)
+                            .collect(),
                     ),
                     _ => (0, Vec::new()),
                 }
@@ -191,12 +190,20 @@ fn reflect_pad_waveform(wave: &[f32], pad: usize) -> Vec<f32> {
     }
     let mut out = Vec::with_capacity(wave.len() + pad * 2);
     for i in (0..pad).rev() {
-        out.push(wave.get(i + 1).copied().unwrap_or(wave.first().copied().unwrap_or(0.0)));
+        out.push(
+            wave.get(i + 1)
+                .copied()
+                .unwrap_or(wave.first().copied().unwrap_or(0.0)),
+        );
     }
     out.extend_from_slice(wave);
     for i in 0..pad {
         let idx = wave.len().saturating_sub(2).saturating_sub(i);
-        out.push(wave.get(idx).copied().unwrap_or(*wave.last().unwrap_or(&0.0)));
+        out.push(
+            wave.get(idx)
+                .copied()
+                .unwrap_or(*wave.last().unwrap_or(&0.0)),
+        );
     }
     out
 }

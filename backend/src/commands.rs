@@ -342,16 +342,10 @@ pub fn start_file_drag(window: WebviewWindow, paths: Vec<String>) -> Result<(), 
         window
             .run_on_main_thread(move || {
                 let item = drag::DragItem::Files(files);
-                let preview =
-                    drag::Image::Raw(include_bytes!("../icons/32x32.png").to_vec());
-                let result = drag::start_drag(
-                    &win,
-                    item,
-                    preview,
-                    |_, _| {},
-                    drag::Options::default(),
-                )
-                .map_err(|e| e.to_string());
+                let preview = drag::Image::Raw(include_bytes!("../icons/32x32.png").to_vec());
+                let result =
+                    drag::start_drag(&win, item, preview, |_, _| {}, drag::Options::default())
+                        .map_err(|e| e.to_string());
                 let _ = tx.send(result);
             })
             .map_err(|e| e.to_string())?;
@@ -420,6 +414,13 @@ pub fn undo_edit(state: State<SharedState>, sample_id: i64) -> Result<GraphSnaps
 }
 
 #[tauri::command]
+pub async fn expand_audio_paths(paths: Vec<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::ingest::collect_audio_files(&paths))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn ingest_samples(
     state: State<'_, SharedState>,
     paths: Vec<String>,
@@ -430,10 +431,11 @@ pub async fn ingest_samples(
             .map_err(|_| "state lock poisoned".to_string())?;
         guard.ingest_progress.clone()
     };
-    let output = tauri::async_runtime::spawn_blocking(move || crate::ingest::run_ingest(paths, progress))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.0)?;
+    let output =
+        tauri::async_runtime::spawn_blocking(move || crate::ingest::run_ingest(paths, progress))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.0)?;
     with_state(&state, |app| {
         app.invalidate_graph();
         let snapshot = app.rebuild_snapshot()?;

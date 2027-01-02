@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 
 import { bridge } from "../lib/bridge";
-import type { GraphNode, SimilarNeighbor } from "../types";
+import { hierarchyLabelForTag } from "../lib/palette";
+import type { GraphNode, HierarchyNodeRecord, SimilarNeighbor } from "../types";
 import { SimilarSamplesList } from "./SimilarSamplesList";
 import { TagInput } from "./TagInput";
 import { WaveformDisplay } from "./WaveformDisplay";
@@ -16,6 +17,7 @@ interface Props {
   similarNeighbors: SimilarNeighbor[] | null;
   waveformPeaks: number[];
   playbackProgress: number;
+  hierarchyNodes?: HierarchyNodeRecord[];
   onTagsSaved?: () => void;
   onTogglePlay: () => void;
   onSimilarSelect: (id: number) => void;
@@ -31,6 +33,7 @@ export function SampleDetailPanel({
   similarNeighbors,
   waveformPeaks,
   playbackProgress,
+  hierarchyNodes = [],
   onTagsSaved,
   onTogglePlay,
   onSimilarSelect,
@@ -98,7 +101,7 @@ export function SampleDetailPanel({
           <div className="tags">
             {node.tags.map((t) => (
               <span key={t} className="tag">
-                {t}
+                {hierarchyLabelForTag(t, hierarchyNodes)}
               </span>
             ))}
           </div>
@@ -115,7 +118,7 @@ export function SampleDetailPanel({
           <div className="tags tags-editable">
             {draftTags.map((t) => (
               <span key={t} className="tag">
-                {t}
+                {hierarchyLabelForTag(t, hierarchyNodes)}
                 <button
                   type="button"
                   className="chip-remove"

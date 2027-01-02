@@ -1,6 +1,6 @@
 use crate::config::default_model_id;
-use crate::key_parser::parse_key_from_filename;
 use crate::error::{AppError, AppResult};
+use crate::key_parser::parse_key_from_filename;
 use crate::models::{HierarchyNodeRecord, SampleRow};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashMap;
@@ -34,7 +34,20 @@ impl Database {
         let conn = self.connect()?;
         conn.execute_batch(SCHEMA)?;
         Self::migrate_key_quality(&conn)?;
+        Self::migrate_genre_guess(&conn)?;
         Self::seed_tag_hierarchy_if_empty(&conn)?;
+        Ok(())
+    }
+
+    /// Adds the `genre_guess` column for DBs created before ADR 20.
+    fn migrate_genre_guess(conn: &Connection) -> AppResult<()> {
+        let mut stmt = conn.prepare("PRAGMA table_info(samples)")?;
+        let cols: Vec<String> = stmt
+            .query_map([], |r| r.get::<_, String>(1))?
+            .collect::<Result<_, _>>()?;
+        if !cols.iter().any(|c| c == "genre_guess") {
+            conn.execute("ALTER TABLE samples ADD COLUMN genre_guess TEXT", [])?;
+        }
         Ok(())
     }
 
@@ -71,42 +84,43 @@ impl Database {
             conn.execute("ALTER TABLE samples ADD COLUMN key_quality TEXT", [])?;
         }
 
-        let done: Option<String> = conn
-            .query_row(
-                "SELECT value FROM app_metadata WHERE key = ?",
-                ["key_quality_backfill"],
-                |r| r.get(0),
-            )
-            .optional()?;
-        if done.as_deref() == Some("1") {
-            return Ok(());
-        }
-
-        let mut ids = conn.prepare("SELECT id, filename, audio_key FROM samples")?;
-        let rows: Vec<(i64, Option<String>, Option<String>)> = ids
-            .query_map([], |r| {
-                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-            })?
+        // Re-parse filenames whenever quality is still empty so libraries that
+        // already ran the v1 backfill still pick up Bm / AMin / chord-less keys.
+        let mut ids = conn.prepare("SELECT id, filename, audio_key, key_quality FROM samples")?;
+        let rows: Vec<(i64, Option<String>, Option<String>, Option<String>)> = ids
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
             .collect::<Result<_, _>>()?;
 
-        for (id, filename, audio_key) in rows {
+        for (id, filename, audio_key, key_quality) in rows {
+            let quality_empty = key_quality.as_deref().unwrap_or("").is_empty();
+            let pitch_empty = audio_key.as_deref().unwrap_or("").is_empty();
+            if !quality_empty && !pitch_empty {
+                continue;
+            }
             let Some(fname) = filename else { continue };
             let Some(parsed) = parse_key_from_filename(&fname) else {
                 continue;
             };
-            let pitch = audio_key
-                .filter(|k| !k.is_empty())
-                .unwrap_or(parsed.pitch);
-            conn.execute(
-                "UPDATE samples SET audio_key = COALESCE(NULLIF(audio_key, ''), ?), key_quality = COALESCE(key_quality, ?) WHERE id = ?",
-                params![pitch, parsed.quality, id],
-            )?;
+            if pitch_empty {
+                conn.execute(
+                    "UPDATE samples SET audio_key = ? WHERE id = ?",
+                    params![parsed.pitch, id],
+                )?;
+            }
+            if quality_empty {
+                if let Some(quality) = parsed.quality {
+                    conn.execute(
+                        "UPDATE samples SET key_quality = ? WHERE id = ? AND (key_quality IS NULL OR key_quality = '')",
+                        params![quality, id],
+                    )?;
+                }
+            }
         }
 
         conn.execute(
             "INSERT INTO app_metadata (key, value) VALUES (?, ?)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            params!["key_quality_backfill", "1"],
+            params!["key_quality_backfill_v2", "1"],
         )?;
         Ok(())
     }
@@ -151,6 +165,7 @@ impl Database {
                 sample_type: row.get("sample_type")?,
                 pack_name: row.get("pack_name")?,
                 pack_genre: row.get("pack_genre")?,
+                genre_guess: row.get("genre_guess").unwrap_or(None),
                 tags: vec![],
             })
         })?;
@@ -186,6 +201,7 @@ impl Database {
                     sample_type: row.get("sample_type")?,
                     pack_name: row.get("pack_name")?,
                     pack_genre: row.get("pack_genre")?,
+                    genre_guess: row.get("genre_guess").unwrap_or(None),
                     tags: vec![],
                 })
             })
@@ -473,6 +489,7 @@ impl Database {
         local_path: &str,
         filename: Option<&str>,
         audio_key: Option<&str>,
+        key_quality: Option<&str>,
         bpm: Option<i64>,
         duration_ms: Option<i64>,
         sample_type: &str,
@@ -492,13 +509,14 @@ impl Database {
         let inserted = existing.is_none();
         conn.execute(
             "INSERT INTO samples (
-                splice_file_hash, local_path, filename, audio_key, bpm, duration_ms,
+                splice_file_hash, local_path, filename, audio_key, key_quality, bpm, duration_ms,
                 sample_type, pack_name, pack_genre, provider_name
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(splice_file_hash) DO UPDATE SET
                 local_path = excluded.local_path,
                 filename = excluded.filename,
                 audio_key = excluded.audio_key,
+                key_quality = excluded.key_quality,
                 bpm = excluded.bpm,
                 duration_ms = excluded.duration_ms,
                 sample_type = excluded.sample_type,
@@ -510,6 +528,7 @@ impl Database {
                 local_path,
                 filename,
                 audio_key,
+                key_quality,
                 bpm,
                 duration_ms,
                 sample_type,
@@ -543,23 +562,41 @@ impl Database {
         filename: &str,
         sample_type: &str,
         audio_key: Option<&str>,
+        key_quality: Option<&str>,
         bpm: Option<i64>,
         duration_ms: Option<i64>,
     ) -> AppResult<i64> {
         let conn = self.connect()?;
         conn.execute(
-            "INSERT INTO samples (local_path, filename, sample_type, audio_key, bpm, duration_ms)
-             VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO samples (local_path, filename, sample_type, audio_key, key_quality, bpm, duration_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
             params![
                 local_path,
                 filename,
                 sample_type,
                 audio_key,
+                key_quality,
                 bpm,
                 duration_ms
             ],
         )?;
         Ok(conn.last_insert_rowid())
+    }
+
+    /// Fill empty `key_quality` for a Splice hash. Does not overwrite a set value.
+    pub fn fill_empty_key_quality_for_hash(
+        &self,
+        splice_file_hash: &str,
+        key_quality: &str,
+    ) -> AppResult<()> {
+        let conn = self.connect()?;
+        conn.execute(
+            "UPDATE samples SET key_quality = ?
+             WHERE splice_file_hash = ?
+               AND (key_quality IS NULL OR key_quality = '')",
+            params![key_quality, splice_file_hash],
+        )?;
+        Ok(())
     }
 
     pub fn store_embedding_blob(
@@ -607,11 +644,9 @@ impl Database {
                 params![sample_id, tag],
             )?;
             let known: Option<i64> = conn
-                .query_row(
-                    "SELECT 1 FROM tag_hierarchy WHERE id = ?",
-                    [tag],
-                    |r| r.get(0),
-                )
+                .query_row("SELECT 1 FROM tag_hierarchy WHERE id = ?", [tag], |r| {
+                    r.get(0)
+                })
                 .optional()?;
             if known.is_some() {
                 conn.execute(
@@ -624,11 +659,21 @@ impl Database {
         Ok(())
     }
 
+    /// Stores the classifier's best-guess genre tag id (regardless of confidence
+    /// threshold) for use as a last-resort color/edge fallback (see ADR 20).
+    /// Never written to `sample_tags` / `sample_canonical_tags`, so it cannot
+    /// leak into filtering.
+    pub fn set_genre_guess(&self, sample_id: i64, tag_id: Option<&str>) -> AppResult<()> {
+        let conn = self.connect()?;
+        conn.execute(
+            "UPDATE samples SET genre_guess = ? WHERE id = ?",
+            params![tag_id, sample_id],
+        )?;
+        Ok(())
+    }
+
     /// Samples that already have both an embedding and PCA coordinates.
-    pub fn placed_sample_ids(
-        &self,
-        model_id: &str,
-    ) -> AppResult<std::collections::HashSet<i64>> {
+    pub fn placed_sample_ids(&self, model_id: &str) -> AppResult<std::collections::HashSet<i64>> {
         let conn = self.connect()?;
         let mut stmt = conn.prepare(
             "SELECT sample_id FROM sample_embeddings
@@ -650,10 +695,7 @@ impl Database {
         Ok(c as usize)
     }
 
-    pub fn get_all_embedding_vectors(
-        &self,
-        model_id: &str,
-    ) -> AppResult<HashMap<i64, Vec<f32>>> {
+    pub fn get_all_embedding_vectors(&self, model_id: &str) -> AppResult<HashMap<i64, Vec<f32>>> {
         let conn = self.connect()?;
         let mut stmt =
             conn.prepare("SELECT sample_id, vector FROM sample_embeddings WHERE model_id = ?")?;
@@ -732,9 +774,82 @@ mod tests {
         let dir = tempdir().unwrap();
         let db = Database::open(&dir.path().join("test.db")).unwrap();
         let id = db
-            .insert_sample("/tmp/a.wav", "a.wav", "one_shot", None, None, None)
+            .insert_sample("/tmp/a.wav", "a.wav", "one_shot", None, None, None, None)
             .unwrap();
         db.insert_inferred_tags(id, &["not.in.seed".into(), "instrument.kick".into()])
             .unwrap();
+    }
+
+    #[test]
+    fn genre_guess_round_trips_and_does_not_create_tags() {
+        let dir = tempdir().unwrap();
+        let db = Database::open(&dir.path().join("test.db")).unwrap();
+        let id = db
+            .insert_sample("/tmp/a.wav", "a.wav", "one_shot", None, None, None, None)
+            .unwrap();
+
+        db.set_genre_guess(id, Some("genre.trap")).unwrap();
+        let sample = db.get_sample_by_id(id).unwrap().unwrap();
+        assert_eq!(sample.genre_guess.as_deref(), Some("genre.trap"));
+        assert!(
+            sample.tags.is_empty(),
+            "genre_guess must not be written to sample_tags"
+        );
+        assert!(
+            !db.get_canonical_tags_by_sample().unwrap().contains_key(&id),
+            "genre_guess must not be written to sample_canonical_tags"
+        );
+
+        db.set_genre_guess(id, None).unwrap();
+        let sample = db.get_sample_by_id(id).unwrap().unwrap();
+        assert_eq!(sample.genre_guess, None);
+    }
+
+    #[test]
+    fn filename_backfill_sets_bm_minor_on_reopen() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("test.db");
+        {
+            let db = Database::open(&path).unwrap();
+            db.insert_sample(
+                "/tmp/loop_Bm.wav",
+                "loop_Bm.wav",
+                "loop",
+                Some("b"),
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+        }
+        let db = Database::open(&path).unwrap();
+        let row = db.get_sample_by_id(1).unwrap().unwrap();
+        assert_eq!(row.audio_key.as_deref(), Some("b"));
+        assert_eq!(row.key_quality.as_deref(), Some("minor"));
+    }
+
+    #[test]
+    fn upsert_splice_sample_stores_key_quality() {
+        let dir = tempdir().unwrap();
+        let db = Database::open(&dir.path().join("test.db")).unwrap();
+        let (id, inserted) = db
+            .upsert_splice_sample(
+                "hash1",
+                "/tmp/loop_Bmin.wav",
+                Some("loop_Bmin.wav"),
+                Some("b"),
+                Some("minor"),
+                Some(120),
+                Some(1000),
+                "loop",
+                Some("Pack"),
+                Some("trap"),
+                None,
+                &[],
+            )
+            .unwrap();
+        assert!(inserted);
+        let row = db.get_sample_by_id(id).unwrap().unwrap();
+        assert_eq!(row.key_quality.as_deref(), Some("minor"));
     }
 }

@@ -1,5 +1,6 @@
+use crate::filter::{deepest_label_for_dimension, hierarchy_lookup};
 use crate::key_parser::key_group_id;
-use crate::models::{SampleRow, SnapshotLink, SnapshotNode};
+use crate::models::{HierarchyNodeRecord, SampleRow, SnapshotLink, SnapshotNode};
 use std::collections::{HashMap, HashSet};
 
 const MAX_FULL_CLIQUE: usize = 32;
@@ -76,9 +77,38 @@ impl EdgeBuilder {
     }
 }
 
+/// Resolves a sample's display genre and grouping key via the same fallback
+/// chain used for color-by-genre: explicit Splice `pack_genre`, then the most
+/// specific confident canonical genre tag, then the classifier's best guess
+/// regardless of threshold (see ADR 20). Lowercased throughout so two samples
+/// of the same genre group together no matter which tier resolved them --
+/// `pack_genre` is typically already lowercase, but canonical/best-guess
+/// labels come from `tag_hierarchy.label`, which is Title Case.
+fn genre_group_key(
+    sample: &SampleRow,
+    canonical: &[String],
+    genre_by_id: &HashMap<&str, &HierarchyNodeRecord>,
+) -> Option<String> {
+    if let Some(pg) = sample.pack_genre.as_deref() {
+        if !pg.is_empty() {
+            return Some(pg.to_lowercase());
+        }
+    }
+    if let Some(label) = deepest_label_for_dimension(canonical, "genre", genre_by_id) {
+        return Some(label.to_lowercase());
+    }
+    sample
+        .genre_guess
+        .as_deref()
+        .and_then(|id| genre_by_id.get(id))
+        .map(|n| n.label.to_lowercase())
+}
+
 pub fn build_graph(
     samples: &[SampleRow],
     edge_types: &[String],
+    canonical: &HashMap<i64, Vec<String>>,
+    hierarchy: &[HierarchyNodeRecord],
 ) -> (Vec<SnapshotNode>, Vec<SnapshotLink>) {
     let mut active: Vec<&str> = edge_types
         .iter()
@@ -89,28 +119,34 @@ pub fn build_graph(
         active = vec!["genre", "key"];
     }
 
+    let genre_by_id = hierarchy_lookup(hierarchy);
     let nodes: Vec<SnapshotNode> = samples
         .iter()
-        .map(|s| SnapshotNode {
-            id: s.id,
-            name: display_name(s),
-            key: s.audio_key.clone().unwrap_or_default(),
-            key_quality: s.key_quality.clone(),
-            bpm: s.bpm.unwrap_or(0),
-            r#type: s.sample_type.clone(),
-            genre: s.pack_genre.clone().unwrap_or_else(|| "unknown".into()),
-            pack: s.pack_name.clone().unwrap_or_else(|| "unknown".into()),
-            tags: s.tags.clone(),
-            canonical_tags: None,
-            path: s.local_path.clone(),
-            color: "#888888".into(),
-            x: 0.0,
-            y: 0.0,
-            z: 0.0,
-            fx: None,
-            fy: None,
-            fz: None,
-            duration_ms: s.duration_ms,
+        .map(|s| {
+            let canon = canonical.get(&s.id).map(|v| v.as_slice()).unwrap_or(&[]);
+            let genre = genre_group_key(s, canon, &genre_by_id).unwrap_or_else(|| "unknown".into());
+            SnapshotNode {
+                id: s.id,
+                name: display_name(s),
+                key: s.audio_key.clone().unwrap_or_default(),
+                key_quality: s.key_quality.clone(),
+                bpm: s.bpm.unwrap_or(0),
+                r#type: s.sample_type.clone(),
+                genre,
+                pack: s.pack_name.clone().unwrap_or_else(|| "unknown".into()),
+                tags: s.tags.clone(),
+                canonical_tags: None,
+                genre_guess: s.genre_guess.clone(),
+                path: s.local_path.clone(),
+                color: "#888888".into(),
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+                fx: None,
+                fy: None,
+                fz: None,
+                duration_ms: s.duration_ms,
+            }
         })
         .collect();
 
@@ -122,8 +158,9 @@ pub fn build_graph(
             "genre" => {
                 let mut by: HashMap<String, Vec<i64>> = HashMap::new();
                 for s in samples {
-                    if let Some(g) = &s.pack_genre {
-                        by.entry(g.clone()).or_default().push(s.id);
+                    let canon = canonical.get(&s.id).map(|v| v.as_slice()).unwrap_or(&[]);
+                    if let Some(key) = genre_group_key(s, canon, &genre_by_id) {
+                        by.entry(key).or_default().push(s.id);
                     }
                 }
                 for ids in by.into_values() {
@@ -227,6 +264,7 @@ mod tests {
             sample_type: "loop".into(),
             pack_name: Some(pack.into()),
             pack_genre: Some(genre.into()),
+            genre_guess: None,
             tags: vec!["drums".into()],
         }
     }
@@ -238,7 +276,7 @@ mod tests {
             sample(2, "trap", "c", 120, "p1"),
             sample(3, "house", "c", 120, "p1"),
         ];
-        let (nodes, links) = build_graph(&samples, &["genre".into()]);
+        let (nodes, links) = build_graph(&samples, &["genre".into()], &HashMap::new(), &[]);
         assert_eq!(nodes.len(), 3);
         assert_eq!(links.len(), 1);
         assert!(links[0].reasons.iter().any(|r| r == "genre"));
@@ -252,10 +290,109 @@ mod tests {
         b.key_quality = Some("major".into());
         let mut c = sample(3, "trap", "c", 120, "p1");
         c.key_quality = Some("minor".into());
-        let (_, links) = build_graph(&[a, b, c], &["key".into()]);
+        let (_, links) = build_graph(&[a, b, c], &["key".into()], &HashMap::new(), &[]);
         assert_eq!(links.len(), 1);
         assert_eq!(links[0].source, 1);
         assert_eq!(links[0].target, 2);
+    }
+
+    #[test]
+    fn unspecified_key_does_not_edge_with_major() {
+        let a = sample(1, "trap", "c", 120, "p1");
+        let mut b = sample(2, "trap", "c", 120, "p1");
+        b.key_quality = Some("major".into());
+        let (_, links) = build_graph(&[a, b], &["key".into()], &HashMap::new(), &[]);
+        assert!(links.is_empty());
+    }
+
+    #[test]
+    fn genre_edges_from_canonical_tags_without_pack_genre() {
+        let mut a = sample(1, "unknown", "c", 120, "p1");
+        a.pack_genre = None;
+        let mut b = sample(2, "unknown", "c", 120, "p1");
+        b.pack_genre = None;
+        let hierarchy = vec![
+            HierarchyNodeRecord {
+                id: "genre.trap".into(),
+                label: "Trap".into(),
+                parent_id: Some("genre.hip_hop".into()),
+                dimension: "genre".into(),
+            },
+            HierarchyNodeRecord {
+                id: "genre.hip_hop".into(),
+                label: "Hip Hop".into(),
+                parent_id: None,
+                dimension: "genre".into(),
+            },
+        ];
+        let mut canonical = HashMap::new();
+        canonical.insert(1, vec!["genre.trap".into()]);
+        canonical.insert(2, vec!["genre.trap".into()]);
+        let (_, links) = build_graph(&[a, b], &["genre".into()], &canonical, &hierarchy);
+        assert_eq!(links.len(), 1);
+        assert!(links[0].reasons.iter().any(|r| r == "genre"));
+    }
+
+    #[test]
+    fn genre_edges_from_best_guess_when_no_other_signal() {
+        let mut a = sample(1, "unknown", "c", 120, "p1");
+        a.pack_genre = None;
+        a.genre_guess = Some("genre.trap".into());
+        let mut b = sample(2, "unknown", "c", 120, "p1");
+        b.pack_genre = None;
+        b.genre_guess = Some("genre.trap".into());
+        let hierarchy = vec![HierarchyNodeRecord {
+            id: "genre.trap".into(),
+            label: "Trap".into(),
+            parent_id: None,
+            dimension: "genre".into(),
+        }];
+        let (nodes, links) = build_graph(&[a, b], &["genre".into()], &HashMap::new(), &hierarchy);
+        assert_eq!(nodes[0].genre, "trap");
+        assert_eq!(links.len(), 1);
+        assert!(links[0].reasons.iter().any(|r| r == "genre"));
+    }
+
+    #[test]
+    fn genre_guess_does_not_connect_samples_with_no_guess() {
+        let mut a = sample(1, "unknown", "c", 120, "p1");
+        a.pack_genre = None;
+        a.genre_guess = Some("genre.trap".into());
+        let mut b = sample(2, "unknown", "c", 120, "p1");
+        b.pack_genre = None;
+        b.genre_guess = None;
+        let hierarchy = vec![HierarchyNodeRecord {
+            id: "genre.trap".into(),
+            label: "Trap".into(),
+            parent_id: None,
+            dimension: "genre".into(),
+        }];
+        let (nodes, links) = build_graph(&[a, b], &["genre".into()], &HashMap::new(), &hierarchy);
+        assert_eq!(nodes[0].genre, "trap");
+        assert_eq!(nodes[1].genre, "unknown");
+        assert!(links.is_empty());
+    }
+
+    #[test]
+    fn pack_genre_and_canonical_label_group_together_despite_case_difference() {
+        // Splice pack_genre is lowercase ("trap"); the hierarchy label for the
+        // same genre is Title Case ("Trap"). Both must resolve to the same
+        // grouping key or cross-origin samples of the same genre won't edge.
+        let mut a = sample(1, "trap", "c", 120, "p1");
+        a.pack_genre = Some("trap".into());
+        let mut b = sample(2, "unknown", "c", 120, "p1");
+        b.pack_genre = None;
+        let hierarchy = vec![HierarchyNodeRecord {
+            id: "genre.trap".into(),
+            label: "Trap".into(),
+            parent_id: None,
+            dimension: "genre".into(),
+        }];
+        let mut canonical = HashMap::new();
+        canonical.insert(2, vec!["genre.trap".into()]);
+        let (nodes, links) = build_graph(&[a, b], &["genre".into()], &canonical, &hierarchy);
+        assert_eq!(nodes[0].genre, nodes[1].genre);
+        assert_eq!(links.len(), 1);
     }
 
     #[test]
@@ -265,7 +402,7 @@ mod tests {
             sample(2, "trap", "c", 124, "p1"),
             sample(3, "trap", "c", 140, "p1"),
         ];
-        let (_, links) = build_graph(&samples, &["bpm".into()]);
+        let (_, links) = build_graph(&samples, &["bpm".into()], &HashMap::new(), &[]);
         assert_eq!(links.len(), 1);
         assert_eq!(links[0].source, 1);
         assert_eq!(links[0].target, 2);

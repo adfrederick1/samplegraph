@@ -172,13 +172,9 @@ fn decode_aiff_to_pcm(path: &Path) -> AppResult<DecodedPcm> {
             .map_err(|e| AppError(e.to_string()))?;
         if pcm.is_empty() {
             channels = decoded.spec().channels.count() as u16;
-            sample_rate = track
-                .codec_params
-                .sample_rate
-                .unwrap_or(sample_rate);
+            sample_rate = track.codec_params.sample_rate.unwrap_or(sample_rate);
         }
-        let mut sample_buf =
-            SampleBuffer::<i16>::new(decoded.capacity() as u64, *decoded.spec());
+        let mut sample_buf = SampleBuffer::<i16>::new(decoded.capacity() as u64, *decoded.spec());
         sample_buf.copy_interleaved_ref(decoded);
         pcm.extend_from_slice(sample_buf.samples());
     }
@@ -266,8 +262,7 @@ pub fn compute_waveform_peaks(path: &Path, num_bins: usize) -> AppResult<Vec<f32
 pub fn measure_lufs(pcm: &DecodedPcm) -> AppResult<f64> {
     let ch = pcm.channels.max(1) as u32;
     let rate = pcm.sample_rate.max(1);
-    let mut ebur =
-        EbuR128::new(ch, rate, Mode::I).map_err(|e| AppError(e.to_string()))?;
+    let mut ebur = EbuR128::new(ch, rate, Mode::I).map_err(|e| AppError(e.to_string()))?;
     ebur.add_frames_i16(&pcm.interleaved)
         .map_err(|e| AppError(e.to_string()))?;
     let lufs = ebur
@@ -281,11 +276,7 @@ pub fn normalization_gain(target_lufs: f64, sample_lufs: f64) -> f64 {
     gain.clamp(GAIN_MIN, GAIN_MAX)
 }
 
-fn sample_lufs_cached(
-    sample_id: i64,
-    pcm: &DecodedPcm,
-    cache: &mut HashMap<i64, f64>,
-) -> f64 {
+fn sample_lufs_cached(sample_id: i64, pcm: &DecodedPcm, cache: &mut HashMap<i64, f64>) -> f64 {
     if let Some(&v) = cache.get(&sample_id) {
         return v;
     }

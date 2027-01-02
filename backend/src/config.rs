@@ -164,10 +164,10 @@ mod tests {
         let data = dir.path().join("data");
         fs::create_dir_all(&data).unwrap();
         fs::write(data.join("samplegraph.db"), b"").unwrap();
-        assert!(discover_repo_data_dir_from(
-            &dir.path().join("backend/target/debug/samplegraph")
-        )
-        .is_some());
+        assert!(
+            discover_repo_data_dir_from(&dir.path().join("backend/target/debug/samplegraph"))
+                .is_some()
+        );
     }
 
     fn discover_repo_data_dir_from(exe: &std::path::Path) -> Option<PathBuf> {

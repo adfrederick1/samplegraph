@@ -1,21 +1,21 @@
-mod classify;
 mod clap;
+mod classify;
 mod pca;
 mod preprocess;
 
-pub use classify::{load_all_classifiers, ClassifierSession};
-pub use clap::ClapSession;
-pub use pca::{project_sample, refit_pca, should_refit, PCA_SCENE_SCALE};
 pub use crate::models::PcaTransform;
+pub use clap::ClapSession;
+pub use classify::{load_all_classifiers, ClassifierSession};
+pub use pca::{project_sample, refit_pca, should_refit, PCA_SCENE_SCALE};
 pub use preprocess::{ClapFeatures, PreprocessConfig};
 
 use crate::audio::DecodedPcm;
 use crate::config::models_onnx_dir;
 use crate::error::{AppError, AppResult};
-use std::collections::HashMap;
-use std::path::Path;
 use ort::environment::Environment;
 use ort::session::{builder::SessionBuilder, Session};
+use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
 static ORT_ENV: OnceLock<Environment> = OnceLock::new();
@@ -46,6 +46,9 @@ pub(crate) fn session_builder(threads: Option<usize>) -> AppResult<SessionBuilde
 pub struct InferenceResult {
     pub embedding: Vec<f32>,
     pub tags_by_dimension: HashMap<String, Vec<String>>,
+    /// Best-guess genre class regardless of confidence threshold (see ADR 20).
+    /// `None` only when no genre classifier head is loaded.
+    pub genre_best_guess: Option<String>,
 }
 
 pub struct InferenceEngine {
@@ -62,7 +65,9 @@ pub fn onnx_models_dir() -> std::path::PathBuf {
 
 pub fn engine() -> AppResult<std::sync::MutexGuard<'static, Option<InferenceEngine>>> {
     let slot = ENGINE.get_or_init(|| Mutex::new(None));
-    let mut guard = slot.lock().map_err(|_| AppError("inference lock poisoned".into()))?;
+    let mut guard = slot
+        .lock()
+        .map_err(|_| AppError("inference lock poisoned".into()))?;
     if guard.is_none() {
         let dir = onnx_models_dir();
         *guard = Some(InferenceEngine::load(&dir)?);
@@ -96,15 +101,20 @@ impl InferenceEngine {
         let features = self.preprocess.features_from_pcm(pcm)?;
         let embedding = self.clap.embed(&features)?;
         let mut tags_by_dimension = HashMap::new();
+        let mut genre_best_guess = None;
         for (dim, classifier) in &self.classifiers {
-            let predicted = classifier.predict(&embedding)?;
-            if !predicted.is_empty() {
-                tags_by_dimension.insert(dim.clone(), predicted);
+            let output = classifier.predict(&embedding)?;
+            if !output.confident.is_empty() {
+                tags_by_dimension.insert(dim.clone(), output.confident);
+            }
+            if dim.as_str() == "genre" {
+                genre_best_guess = output.best_guess;
             }
         }
         Ok(InferenceResult {
             embedding,
             tags_by_dimension,
+            genre_best_guess,
         })
     }
 }

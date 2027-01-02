@@ -15,7 +15,7 @@ import { createCommandQueue } from "./lib/commandQueue";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { bridge } from "./lib/bridge";
 import { usesHttpSidecar } from "./lib/tauri";
-import { audioPathsForIngest } from "./lib/importProgress";
+import { dropCandidatePaths } from "./lib/importProgress";
 import { createDevApi, exportGraphPngViaBridge } from "./lib/devApi";
 import {
   type ArrowDirection,
@@ -162,7 +162,7 @@ export default function AppTauri() {
         const payload = event.payload;
         const outbound = outboundDragPathsRef.current;
         if (payload.type === "enter") {
-          setIsDraggingOver(audioPathsForIngest(outbound, payload.paths).length > 0);
+          setIsDraggingOver(dropCandidatePaths(outbound, payload.paths).length > 0);
         } else if (payload.type === "over") {
           if (!outbound) {
             setIsDraggingOver(true);
@@ -171,10 +171,21 @@ export default function AppTauri() {
           setIsDraggingOver(false);
         } else if (payload.type === "drop") {
           setIsDraggingOver(false);
-          const audio = audioPathsForIngest(outbound, payload.paths);
+          const candidates = dropCandidatePaths(outbound, payload.paths);
           clearOutboundDragSession();
-          if (audio.length > 0) {
-            setIngestPaths(audio);
+          if (candidates.length > 0) {
+            void bridge
+              .expandAudioPaths(candidates)
+              .then((audio) => {
+                if (audio.length > 0) {
+                  setIngestPaths(audio);
+                }
+              })
+              .catch((e) => {
+                if (import.meta.env.DEV) {
+                  console.error("[SG] expandAudioPaths:", e);
+                }
+              });
           }
         }
       })
@@ -929,6 +940,7 @@ export default function AppTauri() {
               similarNeighbors={cachedSimilar}
               waveformPeaks={waveformPeaks}
               playbackProgress={playbackProgress}
+              hierarchyNodes={snapshot.hierarchyNodes}
               onTagsSaved={bumpGraph}
               onTogglePlay={handleTogglePlaySelected}
               onSimilarSelect={handleSimilarSelect}

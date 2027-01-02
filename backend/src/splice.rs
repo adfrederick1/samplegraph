@@ -2,13 +2,12 @@ use crate::audio::decode_file;
 use crate::config::{default_model_id, splice_db_override_path};
 use crate::db::Database;
 use crate::error::AppResult;
-use crate::inference::{
-    onnx_models_dir, project_sample, refit_pca, should_refit, InferenceEngine,
-};
+use crate::inference::{onnx_models_dir, project_sample, refit_pca, should_refit, InferenceEngine};
 use crate::ingest::{bootstrap_transform_from_embeddings, mark_synced, CLAP_MODEL_NAME};
+use crate::key_parser::{normalize_key_quality, parse_key_from_filename};
 use crate::models::PcaTransform;
 use crate::state::{IngestProgress, IngestStage};
-use rusqlite::{Connection, OpenFlags, Row, types::Value};
+use rusqlite::{types::Value, Connection, OpenFlags, Row};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
@@ -35,8 +34,7 @@ pub struct SpliceImportOutput {
 fn splice_candidate_paths() -> Vec<PathBuf> {
     let mut candidates = Vec::new();
     if let Some(home) = dirs::home_dir() {
-        let mac_default = home
-            .join("Library/Application Support/com.splice.Splice/users/default");
+        let mac_default = home.join("Library/Application Support/com.splice.Splice/users/default");
         if mac_default.is_dir() {
             if let Ok(entries) = std::fs::read_dir(&mac_default) {
                 for entry in entries.flatten() {
@@ -49,8 +47,7 @@ fn splice_candidate_paths() -> Vec<PathBuf> {
         }
     }
     if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
-        let win_default = PathBuf::from(local_app)
-            .join("SpliceSettings/users/default");
+        let win_default = PathBuf::from(local_app).join("SpliceSettings/users/default");
         if win_default.is_dir() {
             if let Ok(entries) = std::fs::read_dir(&win_default) {
                 for entry in entries.flatten() {
@@ -119,6 +116,56 @@ pub fn splice_db_fingerprint(path: &Path) -> AppResult<String> {
     Ok(format!("{}:{modified}", meta.len()))
 }
 
+fn splice_table_has_column(conn: &Connection, table: &str, column: &str) -> AppResult<bool> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
+    let cols: Vec<String> = stmt
+        .query_map([], |r| r.get::<_, String>(1))?
+        .collect::<Result<_, _>>()?;
+    Ok(cols.iter().any(|c| c == column))
+}
+
+fn resolve_splice_key_quality(chord_type: Option<&str>, filename: Option<&str>) -> Option<String> {
+    if let Some(quality) = normalize_key_quality(chord_type) {
+        return Some(quality);
+    }
+    filename
+        .and_then(parse_key_from_filename)
+        .and_then(|parsed| parsed.quality)
+}
+
+/// Copy Splice `chord_type` onto SampleGraph rows that still have empty quality.
+pub fn backfill_key_quality_from_splice(db: &Database) -> AppResult<usize> {
+    let Some(info) = discover_splice_sounds_db()? else {
+        return Ok(0);
+    };
+    let splice = open_splice_readonly(Path::new(&info.path))?;
+    if !splice_table_has_column(&splice, "samples", "chord_type")? {
+        return Ok(0);
+    }
+    let mut stmt = splice.prepare(
+        "SELECT file_hash, chord_type FROM samples WHERE file_hash IS NOT NULL AND file_hash != ''",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, Option<String>>(0)?,
+            optional_sql_value_string(row, 1)?,
+        ))
+    })?;
+    let mut filled = 0usize;
+    for row in rows {
+        let (hash, chord_type) = row?;
+        let Some(hash) = hash.filter(|h| !h.is_empty()) else {
+            continue;
+        };
+        let Some(quality) = normalize_key_quality(chord_type.as_deref()) else {
+            continue;
+        };
+        db.fill_empty_key_quality_for_hash(&hash, &quality)?;
+        filled += 1;
+    }
+    Ok(filled)
+}
+
 fn parse_splice_tags(raw: Option<String>) -> Vec<String> {
     raw.unwrap_or_default()
         .split(',')
@@ -162,15 +209,20 @@ pub fn import_splice_catalog(
     let splice = open_splice_readonly(splice_path)?;
     let db = Database::open(&crate::config::db_path())?;
 
-    let mut stmt = splice.prepare(
-        "SELECT s.local_path, s.filename, s.audio_key, s.bpm, s.duration, s.file_hash,
+    let chord_select = if splice_table_has_column(&splice, "samples", "chord_type")? {
+        "s.chord_type"
+    } else {
+        "NULL"
+    };
+    let mut stmt = splice.prepare(&format!(
+        "SELECT s.local_path, s.filename, s.audio_key, {chord_select}, s.bpm, s.duration, s.file_hash,
                 s.sample_type, s.tags, s.provider_name, p.name AS pack_name, p.genre AS pack_genre
          FROM samples s
-         LEFT JOIN packs p ON s.pack_uuid = p.uuid",
-    )?;
+         LEFT JOIN packs p ON s.pack_uuid = p.uuid"
+    ))?;
 
     let rows = stmt.query_map([], |row| {
-        let sample_type_text = optional_sql_value_string(row, 6)?;
+        let sample_type_text = optional_sql_value_string(row, 7)?;
         let sample_type_int = sample_type_text
             .as_deref()
             .and_then(|s| s.parse::<i64>().ok());
@@ -178,20 +230,22 @@ pub fn import_splice_catalog(
             row.get::<_, Option<String>>(0)?,
             row.get::<_, Option<String>>(1)?,
             row.get::<_, Option<String>>(2)?,
-            row.get::<_, Option<i64>>(3)?,
+            optional_sql_value_string(row, 3)?,
             row.get::<_, Option<i64>>(4)?,
-            row.get::<_, Option<String>>(5)?,
+            row.get::<_, Option<i64>>(5)?,
+            row.get::<_, Option<String>>(6)?,
             sample_type_text,
             sample_type_int,
-            row.get::<_, Option<String>>(7)?,
             row.get::<_, Option<String>>(8)?,
             row.get::<_, Option<String>>(9)?,
             row.get::<_, Option<String>>(10)?,
+            row.get::<_, Option<String>>(11)?,
         ))
     })?;
 
     let mut collected: Vec<(
         String,
+        Option<String>,
         Option<String>,
         Option<String>,
         Option<i64>,
@@ -210,6 +264,7 @@ pub fn import_splice_catalog(
             local_path,
             filename,
             audio_key,
+            chord_type,
             bpm,
             duration,
             file_hash,
@@ -237,10 +292,12 @@ pub fn import_splice_catalog(
         });
         let sample_type = map_splice_sample_type(sample_type_text.as_deref(), sample_type_int);
         let tags = parse_splice_tags(tags_raw);
+        let key_quality = resolve_splice_key_quality(chord_type.as_deref(), Some(&fname));
         collected.push((
             path_str,
             Some(fname),
             audio_key,
+            key_quality,
             bpm,
             duration,
             hash,
@@ -279,6 +336,7 @@ pub fn import_splice_catalog(
             local_path,
             filename,
             audio_key,
+            key_quality,
             bpm,
             duration_ms,
             file_hash,
@@ -293,6 +351,7 @@ pub fn import_splice_catalog(
             &local_path,
             filename.as_deref(),
             audio_key.as_deref(),
+            key_quality.as_deref(),
             bpm,
             duration_ms,
             &sample_type,
@@ -371,7 +430,10 @@ fn embed_and_project(
     let models_dir = onnx_models_dir();
     let workers = import_worker_count().min(samples.len());
     let next = AtomicUsize::new(0);
-    log::info!("Splice embedding: {} samples, {workers} workers", samples.len());
+    log::info!(
+        "Splice embedding: {} samples, {workers} workers",
+        samples.len()
+    );
 
     // Each worker owns an engine and takes one file at a time from decode to tags. The
     // engines are dropped with their threads, so the memory is not held after the import.
@@ -404,9 +466,11 @@ fn embed_and_project(
             match result {
                 Ok(result) => {
                     db.store_embedding_blob(sample_id, model_id, &result.embedding)?;
+                    let genre_guess = result.genre_best_guess.clone();
                     let tag_ids: Vec<String> =
                         result.tags_by_dimension.into_values().flatten().collect();
                     db.insert_inferred_tags(sample_id, &tag_ids)?;
+                    db.set_genre_guess(sample_id, genre_guess.as_deref())?;
                     embeddings.push((sample_id, result.embedding));
                 }
                 Err(e) => errors.push(format!("{path}: {}", e.0)),
@@ -579,7 +643,8 @@ mod tests {
     #[test]
     #[ignore = "requires local Splice sounds.db"]
     fn import_live_splice_and_rebuild_app_state() {
-        let splice_path = std::env::var("SPLICE_IMPORT_TEST_DB").expect("set SPLICE_IMPORT_TEST_DB");
+        let splice_path =
+            std::env::var("SPLICE_IMPORT_TEST_DB").expect("set SPLICE_IMPORT_TEST_DB");
         let dir = tempdir().unwrap();
         std::env::set_var("SAMPLEGRAPH_DATA_DIR", dir.path());
         let out = import_splice_catalog(Path::new(&splice_path), None).unwrap();
@@ -646,7 +711,7 @@ mod tests {
             write_tone_wav(&path, freq);
             let path = path.to_str().unwrap().to_string();
             let id = db
-                .insert_sample(&path, "tone.wav", "one_shot", None, None, Some(500))
+                .insert_sample(&path, "tone.wav", "one_shot", None, None, None, Some(500))
                 .unwrap();
             samples.push((id, path));
         }
@@ -655,7 +720,7 @@ mod tests {
         fs::write(&bad, b"not audio").unwrap();
         let bad = bad.to_str().unwrap().to_string();
         let bad_id = db
-            .insert_sample(&bad, "bad.wav", "one_shot", None, None, None)
+            .insert_sample(&bad, "bad.wav", "one_shot", None, None, None, None)
             .unwrap();
         samples.push((bad_id, bad));
 

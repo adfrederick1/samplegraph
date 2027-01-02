@@ -130,6 +130,9 @@ export const bridge = {
   saveScreenshot: (bytes: number[], filename?: string) =>
     invokeCommand<string>("save_screenshot", { bytes, filename: filename ?? null }),
 
+  expandAudioPaths: (paths: string[]) =>
+    invokeCommand<string[]>("expand_audio_paths", { paths }),
+
   ingestSamples: (paths: string[]) =>
     invokeCommand<import("../types").IngestResult>("ingest_samples", { paths }),
 

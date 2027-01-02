@@ -68,18 +68,23 @@ function normalizePathForCompare(path: string): string {
   return path.replace(/\\/g, "/").toLowerCase();
 }
 
+export function isJunkPath(path: string): boolean {
+  const base = path.split(/[/\\]/).pop()?.toLowerCase() ?? "";
+  return base === ".ds_store" || base.startsWith("._");
+}
+
 /**
- * Paths to import from a webview drop, omitting files from an in-app drag-to-DAW session.
- * Dropping those same files back onto the window must not re-ingest them.
+ * Paths to send to the backend expander after a webview drop, omitting outbound drag-to-DAW
+ * echoes and junk files. Does not filter by extension so directories survive for recursion.
  */
-export function audioPathsForIngest(
+export function dropCandidatePaths(
   outboundDragPaths: string[] | null | undefined,
   droppedPaths: string[],
 ): string[] {
-  const audio = filterAudioPaths(droppedPaths);
+  const candidates = droppedPaths.filter((p) => !isJunkPath(p));
   if (!outboundDragPaths?.length) {
-    return audio;
+    return candidates;
   }
   const outbound = new Set(outboundDragPaths.map(normalizePathForCompare));
-  return audio.filter((p) => !outbound.has(normalizePathForCompare(p)));
+  return candidates.filter((p) => !outbound.has(normalizePathForCompare(p)));
 }
