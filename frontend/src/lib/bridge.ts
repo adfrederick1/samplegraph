@@ -72,6 +72,15 @@ export const bridge = {
 
   clickNode: (id: number) => invokeCommand<import("../types").ClickNodeResult>("click_node", { id }),
 
+  auditionSample: (id: number) =>
+    invokeCommand<import("../types").ClickNodeResult>("audition_sample", { id }),
+
+  pausePlayback: () =>
+    invokeCommand<import("../types").PlaybackControlResult>("pause_playback"),
+
+  resumePlayback: () =>
+    invokeCommand<import("../types").PlaybackControlResult>("resume_playback"),
+
   clickBackground: () => invokeCommand<void>("click_background"),
 
   hoverNode: (id: number | null) => invokeCommand<void>("hover_node", { id }),

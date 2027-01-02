@@ -1,6 +1,6 @@
 pub mod audio;
 mod clusters;
-mod commands;
+pub(crate) mod commands;
 pub mod config;
 mod db;
 pub mod dev_api;
@@ -75,6 +75,51 @@ mod tests {
             "filter change should bump generation"
         );
     }
+
+    #[test]
+    fn click_node_keeps_playback_when_selecting_auditioned_sample() {
+        let data_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("data");
+        if !data_dir.join("samplegraph.db").exists() {
+            eprintln!("skipping: real db not present at {:?}", data_dir);
+            return;
+        }
+        std::env::set_var("SAMPLEGRAPH_DATA_DIR", &data_dir);
+        let mut app = AppState::new().expect("AppState::new failed");
+        let snap = app.rebuild_snapshot().expect("rebuild_snapshot failed");
+        let origin_id = snap.nodes[0].id;
+        let first = commands::click_node_on_state(&mut app, origin_id).expect("click origin");
+        if first.playing_id != Some(origin_id) {
+            eprintln!(
+                "skipping: audio output unavailable ({:?})",
+                first.play_error
+            );
+            return;
+        }
+
+        app.ensure_graph_cache().expect("graph cache");
+        let similar = app.db.find_similar(origin_id, 5).expect("similar");
+        let neighbor_id = similar
+            .iter()
+            .map(|(id, _)| *id)
+            .find(|id| snap.nodes.iter().any(|n| n.id == *id))
+            .expect("graph neighbor");
+
+        let audition =
+            commands::audition_sample_on_state(&mut app, neighbor_id).expect("audition neighbor");
+        assert_eq!(audition.playing_id, Some(neighbor_id));
+        assert_eq!(audition.selection.selected_id, Some(origin_id));
+
+        let selected =
+            commands::click_node_on_state(&mut app, neighbor_id).expect("select auditioned");
+        assert_eq!(selected.action, "play");
+        assert_eq!(selected.playing_id, Some(neighbor_id));
+        assert_eq!(selected.selection.selected_id, Some(neighbor_id));
+        assert!(!selected.paused);
+        crate::audio::stop();
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -115,9 +160,12 @@ pub fn run() {
             commands::set_active_edges,
             commands::set_layout_mode,
             commands::click_node,
+            commands::audition_sample,
             commands::click_background,
             commands::hover_node,
             commands::shift_click_node,
+            commands::pause_playback,
+            commands::resume_playback,
             commands::stop_playback,
             commands::get_presets,
             commands::save_preset,

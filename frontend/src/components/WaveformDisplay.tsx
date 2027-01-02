@@ -1,3 +1,5 @@
+import { PlayPauseIcon } from "./PlayPauseIcon";
+
 interface Props {
   peaks: number[];
   progress: number;
@@ -33,9 +35,9 @@ export function WaveformDisplay({ peaks, progress, isPlaying, onTogglePlay }: Pr
         type="button"
         className="waveform-play-btn"
         onClick={onTogglePlay}
-        aria-label={isPlaying ? "Stop" : "Play"}
+        aria-label={isPlaying ? "Pause" : "Play"}
       >
-        {isPlaying ? "||" : ">"}
+        <PlayPauseIcon playing={isPlaying} />
       </button>
       <svg
         className="waveform-track"

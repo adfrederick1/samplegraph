@@ -28,25 +28,22 @@ presets). As sounds are ingested, we will compute embeddings and PCA for sonic s
 
 ### 4. Beta polish
 
-- [ ] **Docs alignment**: [README.md](../README.md) matches shipped behavior
+- [x] **Docs alignment**: [README.md](../README.md) matches shipped behavior
   (no claims for semantic text search, hover preview, or runtime Essentia).
-- [ ] **Cmd+F**: focus search bar ([BUGS.md](BUGS.md) / keyboard backlog).
-- [ ] **Node selection**: for nearest sounds, have preview and go to sound buttons
+- [x] **Cmd+F**: focus search bar ([BUGS.md](BUGS.md) / keyboard backlog).
+- [x] **Node selection**: for nearest sounds, have preview and go to sound buttons
   and show the waveform of the sound.
-- [ ] **Arrow key selection**: Up and down arrow key presses should not select
+- [x] **Arrow key selection**: Up and down arrow key presses should not select
   new nodes but preview the closest sounds. Enter should go to that sound and select
-
-### 5. Explicitly out of scope for MVP/beta
-
-- Qdrant or other vector DB (see Planned Developments).
-- Universal macOS binary.
-
+- [ ] **Windows App Signing**: Sign the windows app so users don't go through the
+  'dangerous app' installation flow.
 
 ## Planned developments (scale and situation)
 
 Work that is valuable but **not required for MVP/beta** at current library sizes.
 
 ### Improve Classifiers
+- **LOE**: Medium
 - **Trigger**: None
 - **Actions**:
   1. Aggregate sample packs
@@ -54,6 +51,7 @@ Work that is valuable but **not required for MVP/beta** at current library sizes
   3. Enrich Splice training set
 
 ### Smart Key and BPM Detection
+- **LOE**: Medium
 - **Trigger**: None
 - **Actions**:
   1. Infer bpm from audio data
@@ -61,13 +59,14 @@ Work that is valuable but **not required for MVP/beta** at current library sizes
     2a. heuristic based rather than ML
 
 ### Sample Partitions
+- **LOE**: Low
 - **Trigger**: None
 - **Actions**:
   1. Allow the user to create spaces if they have diverse sample sets that each want their own constellations
   2. Like a preset, this would be a new window akin to referencing a fresh sample db though samples could be in multiple partitions and we'd need to deal with that case.
 
 ### Synth Patch Auditioning
-
+- **LOE**: High
 - **Trigger**: None
 - **Actions**:
   1. Analyze synth patch file datasets
@@ -83,8 +82,16 @@ Work that is valuable but **not required for MVP/beta** at current library sizes
   7. Decompose latent synth representation to 3D cloud
   8. Ideate Drag-To-DAW feature (can you drag patches into synths?)
 
-### Qdrant
+### Semantic Search
+- **LOE**: Medium
+- **Trigger**: None
+- **Actions**:
+  1. Build text embeddings that map to the same latent space as CLAP audio embeddings
+  2. Embed search bar text
+  3. Return top embedding similarity (hybrid search with text matching)
 
+### Qdrant
+- **LOE**: Low-Medium
 - **Trigger**: Users with **50k+ samples** report slow nearest-neighbor
   lookup or similarity UX on hover/selection.
 - **Action**: Move embedding ANN index from SQLite full-scan to Qdrant (or

@@ -21,12 +21,14 @@ struct SharedPlayback {
     sink: Option<Sink>,
     playing_id: Option<i64>,
     duration_secs: f64,
+    paused: bool,
 }
 
 static SHARED: Mutex<SharedPlayback> = Mutex::new(SharedPlayback {
     sink: None,
     playing_id: None,
     duration_secs: 0.0,
+    paused: false,
 });
 
 /// Per-thread audio output (OutputStream is !Send).
@@ -87,6 +89,34 @@ pub fn playing_id() -> Option<i64> {
     SHARED.lock().ok().and_then(|g| g.playing_id)
 }
 
+pub fn is_paused() -> bool {
+    SHARED.lock().ok().map(|g| g.paused).unwrap_or(false)
+}
+
+/// Pause the current sink without clearing the loaded sample or selection.
+pub fn pause() {
+    if let Ok(mut g) = SHARED.lock() {
+        if g.playing_id.is_some() {
+            if let Some(sink) = g.sink.as_ref() {
+                sink.pause();
+            }
+            g.paused = true;
+        }
+    }
+}
+
+/// Resume a paused sink. No-op if nothing is loaded.
+pub fn resume() {
+    if let Ok(mut g) = SHARED.lock() {
+        if g.paused {
+            if let Some(sink) = g.sink.as_ref() {
+                sink.play();
+            }
+            g.paused = false;
+        }
+    }
+}
+
 pub fn playback_position() -> PlaybackPosition {
     let guard = SHARED.lock().ok();
     match guard {
@@ -115,6 +145,7 @@ pub fn stop() {
         }
         g.playing_id = None;
         g.duration_secs = 0.0;
+        g.paused = false;
     }
 }
 
@@ -364,6 +395,7 @@ pub fn play_file(
         g.sink = Some(sink);
         g.playing_id = Some(sample_id);
         g.duration_secs = duration_secs;
+        g.paused = false;
     }
     Ok(())
 }

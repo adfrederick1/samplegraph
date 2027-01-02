@@ -70,44 +70,65 @@ pub fn set_layout_mode(
     })
 }
 
+fn click_node_result(app: &AppState, action: &str) -> ClickNodeResult {
+    ClickNodeResult {
+        action: action.into(),
+        playing_id: crate::audio::playing_id(),
+        paused: crate::audio::is_paused(),
+        play_error: app.play_error.clone(),
+        selection: app.selection.clone(),
+    }
+}
+
+fn play_sample_id(app: &mut AppState, id: i64) -> AppResult<()> {
+    crate::audio::stop();
+    let sample = app
+        .db
+        .get_sample_by_id(id)?
+        .ok_or_else(|| crate::error::AppError("sample not found".into()))?;
+    match app.play_sample(id, PathBuf::from(&sample.local_path).as_path()) {
+        Ok(()) => app.play_error = None,
+        Err(e) => app.play_error = Some(e.0),
+    }
+    Ok(())
+}
+
+/// Select a sample and play it. If that sample is already loaded (playing or
+/// paused), keep the current audio and only adopt the selection.
+pub(crate) fn click_node_on_state(app: &mut AppState, id: i64) -> AppResult<ClickNodeResult> {
+    app.selection.selected_id = Some(id);
+    app.selection.selected_ids = vec![id];
+    app.similar_neighbors.clear();
+
+    if crate::audio::playing_id() == Some(id) {
+        return Ok(click_node_result(app, "play"));
+    }
+
+    play_sample_id(app, id)?;
+    Ok(click_node_result(app, "play"))
+}
+
+/// Play a sample without changing graph selection (similar-sample audition).
+pub(crate) fn audition_sample_on_state(app: &mut AppState, id: i64) -> AppResult<ClickNodeResult> {
+    if crate::audio::playing_id() == Some(id) {
+        crate::audio::stop();
+        app.play_error = None;
+        return Ok(click_node_result(app, "stop"));
+    }
+
+    play_sample_id(app, id)?;
+    Ok(click_node_result(app, "play"))
+}
+
 #[tauri::command]
 pub fn click_node(state: State<SharedState>, id: i64) -> Result<ClickNodeResult, String> {
-    with_state(&state, |app| {
-        let was_playing = crate::audio::playing_id() == Some(id);
-        if was_playing {
-            crate::audio::stop();
-            app.selection.selected_id = None;
-            app.selection.selected_ids.clear();
-            app.similar_neighbors.clear();
-            app.play_error = None;
-            return Ok(ClickNodeResult {
-                action: "stop".into(),
-                playing_id: None,
-                play_error: None,
-                selection: app.selection.clone(),
-            });
-        }
+    with_state(&state, |app| click_node_on_state(app, id))
+}
 
-        crate::audio::stop();
-        app.selection.selected_id = Some(id);
-        app.selection.selected_ids = vec![id];
-        app.similar_neighbors.clear();
-        let sample = app
-            .db
-            .get_sample_by_id(id)?
-            .ok_or_else(|| crate::error::AppError("sample not found".into()))?;
-        match app.play_sample(id, PathBuf::from(&sample.local_path).as_path()) {
-            Ok(()) => app.play_error = None,
-            Err(e) => app.play_error = Some(e.0),
-        }
-
-        Ok(ClickNodeResult {
-            action: "play".into(),
-            playing_id: crate::audio::playing_id(),
-            play_error: app.play_error.clone(),
-            selection: app.selection.clone(),
-        })
-    })
+/// Play a sample without changing graph selection (similar-sample audition).
+#[tauri::command]
+pub fn audition_sample(state: State<SharedState>, id: i64) -> Result<ClickNodeResult, String> {
+    with_state(&state, |app| audition_sample_on_state(app, id))
 }
 
 #[tauri::command]
@@ -148,6 +169,27 @@ pub fn shift_click_node(state: State<SharedState>, id: i64) -> Result<GraphSnaps
         };
         app.rebuild_snapshot()
     })
+}
+
+fn playback_control_result() -> crate::models::PlaybackControlResult {
+    crate::models::PlaybackControlResult {
+        playing_id: crate::audio::playing_id(),
+        paused: crate::audio::is_paused(),
+    }
+}
+
+/// Pause current audio without changing graph selection.
+#[tauri::command]
+pub fn pause_playback() -> Result<crate::models::PlaybackControlResult, String> {
+    crate::audio::pause();
+    Ok(playback_control_result())
+}
+
+/// Resume paused audio without changing graph selection.
+#[tauri::command]
+pub fn resume_playback() -> Result<crate::models::PlaybackControlResult, String> {
+    crate::audio::resume();
+    Ok(playback_control_result())
 }
 
 #[tauri::command]

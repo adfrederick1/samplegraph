@@ -13,14 +13,19 @@ interface Props {
   selectedId: number | null;
   isLoading?: boolean;
   playingId: number | null;
+  paused: boolean;
   playError: string | null;
   similarNeighbors: SimilarNeighbor[] | null;
   waveformPeaks: number[];
   playbackProgress: number;
+  waveformTargetId: number | null;
+  waveformCaption: string | null;
+  similarHighlightId: number | null;
   hierarchyNodes?: HierarchyNodeRecord[];
   onTagsSaved?: () => void;
   onTogglePlay: () => void;
-  onSimilarSelect: (id: number) => void;
+  onSimilarPlay: (id: number) => void;
+  onSimilarGoTo: (id: number) => void;
 }
 
 export function SampleDetailPanel({
@@ -29,14 +34,19 @@ export function SampleDetailPanel({
   selectedId,
   isLoading,
   playingId,
+  paused,
   playError,
   similarNeighbors,
   waveformPeaks,
   playbackProgress,
+  waveformTargetId,
+  waveformCaption,
+  similarHighlightId,
   hierarchyNodes = [],
   onTagsSaved,
   onTogglePlay,
-  onSimilarSelect,
+  onSimilarPlay,
+  onSimilarGoTo,
 }: Props) {
   const node = infoNode;
   const [editing, setEditing] = useState(false);
@@ -61,7 +71,8 @@ export function SampleDetailPanel({
 
   const bpm = node.bpm > 0 ? `${node.bpm} BPM  |  ` : "";
   const isSelected = isLoading || (selectedNode != null && selectedId === selectedNode.id);
-  const isPlaying = !isLoading && isSelected && playingId === selectedNode?.id;
+  const isWaveformPlaying =
+    !isLoading && waveformTargetId != null && playingId === waveformTargetId && !paused;
 
   const save = async () => {
     setSaving(true);
@@ -158,14 +169,17 @@ export function SampleDetailPanel({
         </>
       )}
 
-      {isSelected && (
-        <WaveformDisplay
-          peaks={waveformPeaks}
-          progress={playbackProgress}
-          isPlaying={!!isPlaying}
-          onTogglePlay={onTogglePlay}
-        />
-      )}
+      {isSelected && waveformTargetId != null ? (
+        <>
+          {waveformCaption ? <p className="hint similar-preview-caption">{waveformCaption}</p> : null}
+          <WaveformDisplay
+            peaks={waveformPeaks}
+            progress={playbackProgress}
+            isPlaying={isWaveformPlaying}
+            onTogglePlay={onTogglePlay}
+          />
+        </>
+      ) : null}
 
       {isSelected && playError ? (
         <p className="hint error-hint player-error-inline">{playError}</p>
@@ -174,7 +188,11 @@ export function SampleDetailPanel({
       {isSelected && (
         <SimilarSamplesList
           neighbors={similarNeighbors}
-          onSelect={onSimilarSelect}
+          highlightedId={similarHighlightId}
+          playingId={playingId}
+          paused={paused}
+          onPlay={onSimilarPlay}
+          onGoTo={onSimilarGoTo}
         />
       )}
     </div>

@@ -1,9 +1,15 @@
 import type { SimilarNeighbor } from "../types";
+import { PlayPauseIcon } from "./PlayPauseIcon";
+import { ScrollingSampleName } from "./ScrollingSampleName";
 
 interface Props {
   /** null while loading; empty when there are no matches. */
   neighbors: SimilarNeighbor[] | null;
-  onSelect: (id: number) => void;
+  highlightedId: number | null;
+  playingId: number | null;
+  paused: boolean;
+  onPlay: (id: number) => void;
+  onGoTo: (id: number) => void;
 }
 
 function metaLine(n: SimilarNeighbor): string {
@@ -36,7 +42,14 @@ export function SimilarSamplesSkeleton() {
   );
 }
 
-export function SimilarSamplesList({ neighbors, onSelect }: Props) {
+export function SimilarSamplesList({
+  neighbors,
+  highlightedId,
+  playingId,
+  paused,
+  onPlay,
+  onGoTo,
+}: Props) {
   if (neighbors === null) {
     return <SimilarSamplesSkeleton />;
   }
@@ -53,18 +66,41 @@ export function SimilarSamplesList({ neighbors, onSelect }: Props) {
     <div className="similar-samples">
       <h4 className="similar-samples-heading">Similar samples</h4>
       <ul className="similar-samples-list">
-        {neighbors.map((n) => (
-          <li key={n.id}>
-            <button
-              type="button"
-              className="similar-sample-row"
-              onClick={() => onSelect(n.id)}
-            >
-              <span className="similar-sample-name">{n.name}</span>
-              <span className="similar-sample-meta">{metaLine(n)}</span>
-            </button>
-          </li>
-        ))}
+        {neighbors.map((n) => {
+          const active = highlightedId === n.id;
+          const playing = playingId === n.id && !paused;
+          return (
+            <li key={n.id}>
+              <div
+                className={
+                  active
+                    ? "similar-sample-row similar-sample-row-active"
+                    : "similar-sample-row"
+                }
+              >
+                <button
+                  type="button"
+                  className={playing ? "similar-sample-play-btn is-playing" : "similar-sample-play-btn"}
+                  aria-label={playing ? `Pause ${n.name}` : `Play ${n.name}`}
+                  onClick={() => onPlay(n.id)}
+                >
+                  <PlayPauseIcon playing={playing} />
+                </button>
+                <div className="similar-sample-label">
+                  <ScrollingSampleName name={n.name} scrolling={playing} />
+                  <span className="similar-sample-meta">{metaLine(n)}</span>
+                </div>
+                <button
+                  type="button"
+                  className="similar-sample-goto-btn"
+                  onClick={() => onGoTo(n.id)}
+                >
+                  Go to
+                </button>
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

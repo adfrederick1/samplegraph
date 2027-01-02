@@ -1,9 +1,8 @@
 use crate::error::AppResult;
-use crate::models::{ClickNodeResult, GraphFilters, GraphSnapshot, SelectionState};
+use crate::models::{GraphFilters, GraphSnapshot, SelectionState};
 use crate::state::AppState;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::path::PathBuf;
 
 fn map_app<T>(r: AppResult<T>) -> Result<T, String> {
     r.map_err(|e| e.0)
@@ -52,8 +51,30 @@ pub fn invoke(app: &mut AppState, cmd: &str, args: Value) -> Result<Value, Strin
                 .get("id")
                 .and_then(|v| v.as_i64())
                 .ok_or("id required")?;
-            let click = map_app(click_node(app, id))?;
+            let click = map_app(crate::commands::click_node_on_state(app, id))?;
             serde_json::to_value(click).map_err(|e| e.to_string())?
+        }
+        "audition_sample" => {
+            let id = args
+                .get("id")
+                .and_then(|v| v.as_i64())
+                .ok_or("id required")?;
+            let click = map_app(crate::commands::audition_sample_on_state(app, id))?;
+            serde_json::to_value(click).map_err(|e| e.to_string())?
+        }
+        "pause_playback" => {
+            crate::audio::pause();
+            serde_json::json!({
+                "playingId": crate::audio::playing_id(),
+                "paused": crate::audio::is_paused(),
+            })
+        }
+        "resume_playback" => {
+            crate::audio::resume();
+            serde_json::json!({
+                "playingId": crate::audio::playing_id(),
+                "paused": crate::audio::is_paused(),
+            })
         }
         "click_background" => {
             map_app(click_background(app))?;
@@ -187,43 +208,6 @@ fn get_waveform_cached(app: &mut AppState, sample_id: i64) -> AppResult<Vec<f32>
     )?;
     app.waveform_cache.insert(sample_id, peaks.clone());
     Ok(peaks)
-}
-
-fn click_node(app: &mut AppState, id: i64) -> AppResult<ClickNodeResult> {
-    let was_playing = crate::audio::playing_id() == Some(id);
-    if was_playing {
-        crate::audio::stop();
-        app.selection.selected_id = None;
-        app.selection.selected_ids.clear();
-        app.similar_neighbors.clear();
-        app.play_error = None;
-        return Ok(ClickNodeResult {
-            action: "stop".into(),
-            playing_id: None,
-            play_error: None,
-            selection: app.selection.clone(),
-        });
-    }
-
-    crate::audio::stop();
-    app.selection.selected_id = Some(id);
-    app.selection.selected_ids = vec![id];
-    app.similar_neighbors.clear();
-    let sample = app
-        .db
-        .get_sample_by_id(id)?
-        .ok_or_else(|| crate::error::AppError("sample not found".into()))?;
-    match app.play_sample(id, PathBuf::from(&sample.local_path).as_path()) {
-        Ok(()) => app.play_error = None,
-        Err(e) => app.play_error = Some(e.0),
-    }
-
-    Ok(ClickNodeResult {
-        action: "play".into(),
-        playing_id: crate::audio::playing_id(),
-        play_error: app.play_error.clone(),
-        selection: app.selection.clone(),
-    })
 }
 
 fn click_background(app: &mut AppState) -> AppResult<()> {

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 
 import {
+  isFocusSearchShortcut,
   isGraphShortcutTarget,
   neighborIdsFromLinks,
   pickNeighborInDirection,
@@ -34,6 +35,19 @@ function mockEl(tag: string, contentEditable = false): Element {
   } as unknown as HTMLElement;
 }
 
+describe("isFocusSearchShortcut", () => {
+  it("matches meta+F and ctrl+F without shift/alt", () => {
+    expect(isFocusSearchShortcut({ key: "f", metaKey: true, ctrlKey: false, altKey: false, shiftKey: false })).toBe(true);
+    expect(isFocusSearchShortcut({ key: "F", metaKey: false, ctrlKey: true, altKey: false, shiftKey: false })).toBe(true);
+  });
+
+  it("rejects other modifiers or keys", () => {
+    expect(isFocusSearchShortcut({ key: "f", metaKey: true, ctrlKey: false, altKey: false, shiftKey: true })).toBe(false);
+    expect(isFocusSearchShortcut({ key: "g", metaKey: true, ctrlKey: false, altKey: false, shiftKey: false })).toBe(false);
+    expect(isFocusSearchShortcut({ key: "f", metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })).toBe(false);
+  });
+});
+
 describe("isGraphShortcutTarget", () => {
   it("returns false for input, textarea, select", () => {
     expect(isGraphShortcutTarget(mockEl("input"))).toBe(false);
@@ -49,8 +63,12 @@ describe("isGraphShortcutTarget", () => {
 });
 
 describe("spaceToggleAction", () => {
-  it("stops when playing", () => {
-    expect(spaceToggleAction(1, 2)).toBe("stop");
+  it("pauses when playing", () => {
+    expect(spaceToggleAction(1, 2)).toBe("pause");
+  });
+
+  it("resumes when paused", () => {
+    expect(spaceToggleAction(1, 2, true)).toBe("resume");
   });
 
   it("plays when selected and not playing", () => {

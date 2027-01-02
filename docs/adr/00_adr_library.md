@@ -23,3 +23,4 @@
 | 19 | [19_key_quality_and_pitch_filter_hierarchy.md](19_key_quality_and_pitch_filter_hierarchy.md) | Unspecified pitch stays pitch-only; Major/Minor nest under pitch for filters |
 | 20 | [20_genre_best_guess_fallback.md](20_genre_best_guess_fallback.md) | Genre classifier best-guess (below threshold) as last-resort color/edge fallback |
 | 21 | [21_dual_platform_release_bundling.md](21_dual_platform_release_bundling.md) | Dual-platform ONNX bundling, Windows NSIS setup.exe, root release/ artifacts |
+| 22 | [22_azure_artifact_signing.md](22_azure_artifact_signing.md) | Windows Authenticode via Azure Artifact Signing (accepted, not implemented) |

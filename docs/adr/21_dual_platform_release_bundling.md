@@ -35,6 +35,7 @@ Public senders also need friend-facing binaries at a stable repo-root path.
 - Mac cross-compile can fail on toolchain gaps; native Windows `tauri build --bundles nsis`
   remains a fallback with the same staging script.
 - SmartScreen will warn on unsigned Windows installers until Authenticode signing exists.
+  Planned approach: [ADR 22](22_azure_artifact_signing.md).
 
 ## Alternatives considered
 

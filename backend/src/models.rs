@@ -161,8 +161,16 @@ impl Default for GraphFilters {
 pub struct ClickNodeResult {
     pub action: String,
     pub playing_id: Option<i64>,
+    pub paused: bool,
     pub play_error: Option<String>,
     pub selection: SelectionState,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaybackControlResult {
+    pub playing_id: Option<i64>,
+    pub paused: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

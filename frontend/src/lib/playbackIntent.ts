@@ -1,9 +1,10 @@
-/** Decide whether a node click should stop current playback or start new audio. */
+/** Decide whether a graph click should clear selection or select and play. */
 export function playbackIntent(
   currentPlayingId: number | null,
   nodeId: number,
+  selectedId: number | null = nodeId,
 ): "toggle_off" | "start" {
-  if (currentPlayingId === nodeId) {
+  if (selectedId === nodeId && currentPlayingId === nodeId) {
     return "toggle_off";
   }
   return "start";

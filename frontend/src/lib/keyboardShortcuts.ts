@@ -25,6 +25,15 @@ export function hasNoModifiers(e: Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "a
   return !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
 }
 
+/** Cmd+F (macOS) or Ctrl+F (Windows/Linux): focus the filter search field. */
+export function isFocusSearchShortcut(
+  e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
+): boolean {
+  if (e.key.toLowerCase() !== "f") return false;
+  if (e.altKey || e.shiftKey) return false;
+  return e.metaKey || e.ctrlKey;
+}
+
 export function neighborIdsFromLinks(selectedId: number, links: GraphLink[]): number[] {
   const neighbors = new Set<number>();
   for (const link of links) {
@@ -101,14 +110,16 @@ export function pickNeighborInDirection(
   return best;
 }
 
-export type SpaceToggleAction = "stop" | "play" | "none";
+export type SpaceToggleAction = "pause" | "resume" | "play" | "none";
 
 /** Decide what Space should do given selection and playback state. */
 export function spaceToggleAction(
   selectedId: number | null,
   playingId: number | null,
+  paused = false,
 ): SpaceToggleAction {
-  if (playingId != null) return "stop";
+  if (playingId != null && !paused) return "pause";
+  if (paused && playingId != null) return "resume";
   if (selectedId != null) return "play";
   return "none";
 }

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import {
   readFilterExpanded,
@@ -41,16 +49,25 @@ interface Props {
   availableTypes?: string[];
 }
 
-export function FilterBar({
-  data,
-  filters,
-  onChange,
-  hierarchyNodes,
-  hierarchyChildrenMap,
-  hierarchyError,
-  availableKeys: availableKeysProp,
-  availableTypes: availableTypesProp,
-}: Props) {
+export type FilterBarHandle = {
+  focusSearch: () => void;
+};
+
+const SEARCH_FOCUS_FLASH_MS = 700;
+
+export const FilterBar = forwardRef<FilterBarHandle, Props>(function FilterBar(
+  {
+    data,
+    filters,
+    onChange,
+    hierarchyNodes,
+    hierarchyChildrenMap,
+    hierarchyError,
+    availableKeys: availableKeysProp,
+    availableTypes: availableTypesProp,
+  },
+  ref,
+) {
   const [expanded, setExpanded] = useState(() => {
     if (typeof sessionStorage === "undefined") return false;
     return readFilterExpanded(sessionStorage);
@@ -59,7 +76,31 @@ export function FilterBar({
   const [typesOpen, setTypesOpen] = useState(false);
   const [bpmOpen, setBpmOpen] = useState(false);
   const [searchDraft, setSearchDraft] = useState(filters.search);
+  const [searchFocusFlash, setSearchFocusFlash] = useState(false);
   const searchDebounceRef = useRef<SearchDebounceHandle | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchFlashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      focusSearch() {
+        const input = searchInputRef.current;
+        if (!input) return;
+        input.focus();
+        input.select();
+        if (searchFlashTimerRef.current) {
+          clearTimeout(searchFlashTimerRef.current);
+        }
+        setSearchFocusFlash(true);
+        searchFlashTimerRef.current = setTimeout(() => {
+          setSearchFocusFlash(false);
+          searchFlashTimerRef.current = null;
+        }, SEARCH_FOCUS_FLASH_MS);
+      },
+    }),
+    [],
+  );
 
   useEffect(() => {
     setSearchDraft(filters.search);
@@ -68,6 +109,9 @@ export function FilterBar({
   useEffect(
     () => () => {
       cancelSearchFilterApply(searchDebounceRef.current);
+      if (searchFlashTimerRef.current) {
+        clearTimeout(searchFlashTimerRef.current);
+      }
     },
     [],
   );
@@ -139,7 +183,9 @@ export function FilterBar({
     <div className="panel panel-filter">
       <div className="filter-top-row">
         <input
+          ref={searchInputRef}
           type="search"
+          className={searchFocusFlash ? "filter-search-input filter-search-focus-flash" : "filter-search-input"}
           placeholder="Search"
           value={searchDraft}
           onChange={(e) => onSearchDraftChange(e.target.value)}
@@ -311,4 +357,4 @@ export function FilterBar({
       )}
     </div>
   );
-}
+});

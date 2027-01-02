@@ -102,12 +102,18 @@ export interface IngestResult {
 export interface ClickNodeResult {
   action: "play" | "stop";
   playingId: number | null;
+  paused: boolean;
   playError: string | null;
   selection: {
     selectedId: number | null;
     selectedIds: number[];
     hoveredId: number | null;
   };
+}
+
+export interface PlaybackControlResult {
+  playingId: number | null;
+  paused: boolean;
 }
 
 export interface HierarchyNodeRecord {
