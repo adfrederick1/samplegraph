@@ -1,4 +1,4 @@
-.PHONY: dev dev-frontend dev-tauri build build-unsigned build-signed cleanup-dmg clean-frontend clean-ml clean-python clean-bundle clean test test-ml test-frontend test-scripts lint install-ml embed train evaluate test-ml gate-a gate-b gate-c gate-d smoke rust-test rust-clippy reset-prod-data reset-dev-data
+.PHONY: dev dev-frontend dev-tauri build build-mac build-unsigned build-signed build-windows cleanup-dmg clean-frontend clean-ml clean-python clean-bundle clean test test-ml test-frontend test-scripts lint install-ml embed train evaluate test-ml gate-a gate-b gate-c gate-d smoke rust-test rust-clippy reset-prod-data reset-dev-data
 
 # Release install data (shared by every SampleGraph.app copy on this Mac)
 SAMPLEGRAPH_APP_SUPPORT := $(HOME)/Library/Application Support/SampleGraph
@@ -36,7 +36,7 @@ gate-b: gate-a rust-clippy
 gate-c: gate-b
 
 gate-d: gate-c
-	$(MAKE) build
+	$(MAKE) build-unsigned
 	$(MAKE) smoke
 
 smoke:
@@ -47,13 +47,32 @@ smoke:
 icons:
 	./scripts/generate-app-icons.sh
 
-# Production desktop app (.app / .dmg on macOS, under backend/target/release/bundle/)
-build: build-unsigned
+# Signed + notarized macOS release (master ship command). Extend with Windows signing later.
+# Requires .env (see .env.example). Applies release/beta_version.txt, bumps patch on success.
+build:
+	@test -f .env || (echo "Create .env from .env.example with Apple signing vars" && exit 1)
+	$(MAKE) clean-bundle
+	python3 scripts/release_version.py apply
+	@bash -lc 'set -a && source .env && set +a && $(MAKE) build-mac' \
+		&& python3 scripts/release_version.py bump \
+		|| (echo "Build failed; release/beta_version.txt unchanged" >&2; exit 1)
 
-build-unsigned:
+build-signed: build
+
+# Unsigned macOS + Windows for development and iteration.
+build-unsigned: build-mac build-windows
+
+# macOS .app / .dmg (unsigned). Stages DMG to release/macos/.
+build-mac:
 	npm install
 	cd frontend && npm install
 	python3 scripts/macos_dmg.py tauri-build
+
+# Unsigned Windows NSIS installer (cross-compile on macOS via cargo-xwin).
+build-windows:
+	npm install
+	cd frontend && npm install
+	python3 scripts/windows_nsis.py build
 
 # Detach leftover SampleGraph DMG images from a failed packaging run.
 cleanup-dmg:
@@ -63,6 +82,7 @@ cleanup-dmg:
 clean-bundle: cleanup-dmg
 	rm -rf backend/target/release/bundle/macos/SampleGraph.app
 	rm -f backend/target/release/bundle/dmg/*.dmg
+	rm -rf backend/target/x86_64-pc-windows-msvc/release/bundle
 
 clean-frontend:
 	rm -rf frontend/dist frontend/dist-electron frontend/node_modules/.vite
@@ -72,18 +92,6 @@ clean-ml:
 
 clean-python:
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
-
-# Signed + notarized release (Developer ID). Set vars in .env (see .env.example).
-# Clears the previous bundle first so a failed run cannot leave an old .dmg in place.
-# Version: release/beta_version.txt (patch) is applied before the build and bumped
-# after success so each DMG is SampleGraph_<version>_<arch>.dmg for beta tracking.
-build-signed:
-	@test -f .env || (echo "Create .env from .env.example with Apple signing vars" && exit 1)
-	$(MAKE) clean-bundle
-	python3 scripts/release_version.py apply
-	@bash -lc 'set -a && source .env && set +a && $(MAKE) build-unsigned' \
-		&& python3 scripts/release_version.py bump \
-		|| (echo "Build failed; release/beta_version.txt unchanged" >&2; exit 1)
 
 # Run all tests
 test: test-ml-pkg test-frontend rust-test test-scripts

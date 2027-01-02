@@ -22,3 +22,4 @@
 | 18 | [18_first_run_onboarding_flow.md](18_first_run_onboarding_flow.md) | First-run WelcomeFlow, Rust Splice discovery, and empty-library UX |
 | 19 | [19_key_quality_and_pitch_filter_hierarchy.md](19_key_quality_and_pitch_filter_hierarchy.md) | Unspecified pitch stays pitch-only; Major/Minor nest under pitch for filters |
 | 20 | [20_genre_best_guess_fallback.md](20_genre_best_guess_fallback.md) | Genre classifier best-guess (below threshold) as last-resort color/edge fallback |
+| 21 | [21_dual_platform_release_bundling.md](21_dual_platform_release_bundling.md) | Dual-platform ONNX bundling, Windows NSIS setup.exe, root release/ artifacts |

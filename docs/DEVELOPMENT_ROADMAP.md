@@ -24,20 +24,7 @@ presets). As sounds are ingested, we will compute embeddings and PCA for sonic s
 
 ### 2. First-run library population (Splice or drag-in) [COMPLETE]
 
-### 3. Verify core loops on a clean Mac [OUT WITH BETA TESTERS]
-
-- [ ] **Splice user**: install Splice + samples → launch app → graph populates
-  without manual DB copy.
-- [ ] **Non-Splice user**: drag folder of WAVs/AIFF → graph gains nodes;
-  playback and tags from ONNX classifiers when models are present.
-- [ ] **Force layout**: filters, presets, cluster labels, detail panel,
-  drag-to-DAW.
-- [ ] **Sonic similarity**: projection mode and similar-neighbors list when
-  embeddings exist (post-import embedding pass or background job—define one
-  path and document it for beta).
-- [ ] **Data location**: release uses
-  `~/Library/Application Support/SampleGraph/` for `samplegraph.db` per
-  [SETUP.md](SETUP.md).
+### 3. Verify core loops on a clean Mac [COMPLETE]
 
 ### 4. Beta polish
 
@@ -52,7 +39,6 @@ presets). As sounds are ingested, we will compute embeddings and PCA for sonic s
 ### 5. Explicitly out of scope for MVP/beta
 
 - Qdrant or other vector DB (see Planned Developments).
-- Windows installer (code may build; not a launch requirement).
 - Universal macOS binary.
 
 
@@ -73,6 +59,12 @@ Work that is valuable but **not required for MVP/beta** at current library sizes
   1. Infer bpm from audio data
   2. Infer key from audio data
     2a. heuristic based rather than ML
+
+### Sample Partitions
+- **Trigger**: None
+- **Actions**:
+  1. Allow the user to create spaces if they have diverse sample sets that each want their own constellations
+  2. Like a preset, this would be a new window akin to referencing a fresh sample db though samples could be in multiple partitions and we'd need to deal with that case.
 
 ### Synth Patch Auditioning
 

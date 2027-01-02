@@ -2,7 +2,7 @@
 """Beta release version for signed DMG builds.
 
 `release/beta_version.txt` is the next version to produce when running
-`make build-signed`. `apply` syncs it into the Tauri and Cargo manifests;
+`make build` / `make build-signed`. `apply` syncs it into the Tauri and Cargo manifests;
 `bump` increments the patch segment after a successful signed build.
 """
 

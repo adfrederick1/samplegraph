@@ -302,7 +302,7 @@ export function WelcomeFlow({
               Add your own samples
             </h2>
             <p className="welcome-subtitle">
-              Drag audio files or folders from Finder into SampleGraph.
+              Drag audio files or folders from your file browser into SampleGraph.
               <br />
               Supported: WAV, AIFF, MP3, FLAC, OGG.
             </p>

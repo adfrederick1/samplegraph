@@ -7,16 +7,16 @@ Parent index: [ROAD_TO_RELEASE.md](ROAD_TO_RELEASE.md).
 
 ## 1.1 Product gates still open
 
-- [ ] Finish the clean-Mac verification list in
+- [x] Finish the clean-Mac verification list in
       [DEVELOPMENT_ROADMAP.md](../DEVELOPMENT_ROADMAP.md): Splice first-run,
       force layout, filters, presets, playback, drag-to-DAW, sonic similarity,
       and data location under Application Support.
-- [ ] Implement folder drag-in, or keep non-Splice users out of the beta until
+- [x] Implement folder drag-in, or keep non-Splice users out of the beta until
       it works. [BUGS.md](../BUGS.md) currently lists folder drop as broken.
-- [ ] Confirm a signed DMG installs on a Mac that has never had the dev
+- [x] Confirm a signed DMG installs on a Mac that has never had the dev
       environment. Use [DISTRIBUTION.md](../DISTRIBUTION.md) verify steps:
       `codesign` and `spctl`.
-- [ ] Confirm first-run WelcomeFlow, Splice opt-in, empty-library state, and
+- [x] Confirm first-run WelcomeFlow, Splice opt-in, empty-library state, and
       import progress on that clean Mac.
 - [ ] Confirm the release database path is
       `~/Library/Application Support/SampleGraph/samplegraph.db`.

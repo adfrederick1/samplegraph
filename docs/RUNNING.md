@@ -29,11 +29,14 @@ Port and Vite settings live in [shared/defaults.json](../shared/defaults.json).
 ## Production Build
 
 ```bash
-make build
+make build          # signed macOS DMG (requires .env)
+make build-unsigned # unsigned macOS DMG + Windows setup.exe
+make build-mac      # unsigned macOS only
+make build-windows  # unsigned Windows only
 ```
 
-Produces a desktop bundle under `backend/target/release/bundle/`.
-For signing, notarization, and tester install steps, see [DISTRIBUTION.md](DISTRIBUTION.md).
+Friend-facing artifacts land under `release/macos/` and `release/windows/`. For signing
+and tester install steps, see [DISTRIBUTION.md](DISTRIBUTION.md).
 
 ### Reset library data (onboarding / clean install tests)
 

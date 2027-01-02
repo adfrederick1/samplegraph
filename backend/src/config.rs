@@ -131,17 +131,27 @@ fn bundled_onnx_dir() -> Option<PathBuf> {
 }
 
 fn bundled_onnx_dir_for_exe(exe: &std::path::Path) -> Option<PathBuf> {
-    let macos = exe.parent()?;
-    let contents = macos.parent()?;
-    if contents.file_name().and_then(|n| n.to_str()) != Some("Contents") {
-        return None;
+    for candidate in bundled_onnx_candidates(exe) {
+        if candidate.is_dir() {
+            return Some(candidate);
+        }
     }
-    let resources = contents.join("Resources/models/onnx");
-    if resources.is_dir() {
-        Some(resources)
-    } else {
-        None
+    None
+}
+
+fn bundled_onnx_candidates(exe: &std::path::Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Some(exe_dir) = exe.parent() {
+        out.push(exe_dir.join("models/onnx"));
+        if let (Some(contents), Some(macos)) = (exe_dir.parent(), exe_dir.file_name()) {
+            if contents.file_name().and_then(|n| n.to_str()) == Some("Contents")
+                && macos.to_str() == Some("MacOS")
+            {
+                out.push(contents.join("Resources/models/onnx"));
+            }
+        }
     }
+    out
 }
 
 #[cfg(test)]
@@ -181,7 +191,7 @@ mod tests {
     }
 
     #[test]
-    fn bundled_onnx_dir_from_app_layout() {
+    fn bundled_onnx_dir_from_macos_app_layout() {
         let root = tempdir().unwrap();
         let app = root.path().join("SampleGraph.app/Contents/MacOS");
         fs::create_dir_all(&app).unwrap();
@@ -190,6 +200,20 @@ mod tests {
             .join("SampleGraph.app/Contents/Resources/models/onnx");
         fs::create_dir_all(&onnx).unwrap();
         let exe = app.join("samplegraph");
+        fs::write(&exe, b"").unwrap();
+
+        let resolved = super::bundled_onnx_dir_for_exe(&exe).expect("bundled onnx dir");
+        assert_eq!(resolved, onnx);
+    }
+
+    #[test]
+    fn bundled_onnx_dir_from_windows_install_layout() {
+        let root = tempdir().unwrap();
+        let install = root.path().join("SampleGraph");
+        fs::create_dir_all(&install).unwrap();
+        let onnx = install.join("models/onnx");
+        fs::create_dir_all(&onnx).unwrap();
+        let exe = install.join("SampleGraph.exe");
         fs::write(&exe, b"").unwrap();
 
         let resolved = super::bundled_onnx_dir_for_exe(&exe).expect("bundled onnx dir");

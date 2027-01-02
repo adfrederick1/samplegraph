@@ -205,14 +205,24 @@ def package_dmg() -> Path:
     return destination
 
 
+def _stage_macos_release() -> None:
+    subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts" / "stage_release.py"), "macos"],
+        cwd=REPO_ROOT,
+        check=True,
+    )
+
+
 def tauri_build() -> int:
     cleanup()
     code, output = _run_streamed(["npm", "run", "build:tauri"], REPO_ROOT)
     if code == 0:
+        _stage_macos_release()
         return 0
     if should_retry_dmg(output, APP_PATH.is_dir(), final_dmg_path().is_file()):
         print("DMG packaging failed; retrying from the existing app bundle")
         package_dmg()
+        _stage_macos_release()
         return 0
     return code
 
